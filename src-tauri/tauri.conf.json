@@ -59,8 +59,21 @@
     "linux": {
       "rpm": {
         "depends": [
-          "webkit2gtk4.1"
+          "webkit2gtk4.1",
+          "gstreamer1-plugins-base",
+          "gstreamer1-plugins-good",
+          "libayatana-appindicator-gtk3"
         ]
+      },
+      "deb": {
+        "depends": [
+          "gstreamer1.0-plugins-base",
+          "gstreamer1.0-plugins-good",
+          "libayatana-appindicator3-1"
+        ]
+      },
+      "appimage": {
+        "bundleMediaFramework": true
       }
     },
     "createUpdaterArtifacts": true
