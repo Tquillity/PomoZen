@@ -46,6 +46,15 @@ describe('useKeyboardShortcuts', () => {
     expect(mockStartTimer).toHaveBeenCalled();
   });
 
+  it('unlocks audio when space starts the timer, like the Start button', () => {
+    const unlockAudio = vi.fn();
+    useSettingsStore.setState({ isAudioUnlocked: false, unlockAudio });
+    renderHook(() => useKeyboardShortcuts());
+    press({ key: ' ' });
+    expect(unlockAudio).toHaveBeenCalled();
+    expect(mockStartTimer).toHaveBeenCalled();
+  });
+
   it('should pause timer on space when running', () => {
     useTimeStore.setState({ isRunning: true });
     renderHook(() => useKeyboardShortcuts());

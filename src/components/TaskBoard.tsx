@@ -225,7 +225,10 @@ export const TaskBoard = () => {
               </button>
               <button
                 ref={(el) => { menuItemsRef.current[1] = el; }}
-                onClick={() => { clearTasks(); setIsMenuOpen(false); }}
+                onClick={() => {
+                  setIsMenuOpen(false);
+                  if (confirm('Delete all tasks? This cannot be undone.')) clearTasks();
+                }}
                 className="w-full border-t border-white/10 px-4 py-2.5 text-left text-sm text-(--danger-text) transition-colors hover:bg-(--danger-bg-soft) focus:outline-none focus:bg-(--danger-bg-soft)"
                 role="menuitem"
                 tabIndex={0}
@@ -311,7 +314,7 @@ export const TaskBoard = () => {
         aria-label={visibleTasks.length > 0 ? "Today's tasks" : undefined}
       >
         {visibleTasks.length === 0 && (
-            <div className="flex min-h-[100px] flex-col items-center justify-center text-white/30 text-sm italic">
+            <div className="flex min-h-[100px] flex-col items-center justify-center text-white/70 text-sm italic">
                 <p>Stay focused.</p>
                 <p>Add a task above.</p>
             </div>
@@ -447,7 +450,7 @@ export const TaskBoard = () => {
 
                 <button
                     onClick={() => deleteTask(task.id)}
-                    className="text-white/20 hover:text-(--danger-text-strong) p-1 rounded transition-colors opacity-0 group-hover:opacity-100 focus:opacity-100 focus:text-(--danger-text-strong) focus:outline-none focus:ring-2 focus:ring-white/50"
+                    className="text-white/60 hover:text-(--danger-text-strong) p-1 rounded transition-colors opacity-0 group-hover:opacity-100 [@media(hover:none)]:opacity-100 focus:opacity-100 focus:text-(--danger-text-strong) focus:outline-none focus:ring-2 focus:ring-white/50"
                     aria-label={`Delete task: ${task.title}`}
                     title={`Delete ${task.title}`}
                 >

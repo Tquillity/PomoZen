@@ -18,8 +18,9 @@ export const isDesktopApp = (): boolean =>
   '__TAURI_INTERNALS__' in window;
 
 /**
- * Asks GitHub Releases whether a newer signed build exists. This is the only
- * network request the desktop app makes, and it sends no user data.
+ * Asks GitHub Releases whether a newer signed build exists. Together with the
+ * release-notes lookup after an update (release_notes.rs, api.github.com),
+ * these are the desktop app's only network requests; neither sends user data.
  */
 export async function checkForUpdates(): Promise<CheckResult> {
   if (!isDesktopApp()) return 'unsupported';

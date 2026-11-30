@@ -48,6 +48,14 @@ pub fn toggle_mini(app: &AppHandle) {
         let _ = mini.close();
         return;
     }
+    // Building a window from a sync command, menu or shortcut handler can
+    // deadlock on Windows (documented Tauri limitation), so build it off the
+    // calling thread.
+    let app = app.clone();
+    std::thread::spawn(move || build_mini(&app));
+}
+
+fn build_mini(app: &AppHandle) {
     let built = WebviewWindowBuilder::new(app, MINI, WebviewUrl::App("index.html#mini".into()))
         .title("PomoZen Mini")
         .inner_size(240.0, 96.0)

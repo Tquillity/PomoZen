@@ -12,6 +12,7 @@ interface ModalProps {
 export const Modal = ({ isOpen, onClose, title, children }: ModalProps) => {
   const modalRef = useRef<HTMLDivElement>(null);
   const triggerElementRef = useRef<HTMLElement | null>(null);
+  const backdropPressRef = useRef(false);
   const titleId = useId();
   const focusTimeoutRef = useRef<number | null>(null);
   const previousOverflowRef = useRef<string>('');
@@ -135,7 +136,16 @@ export const Modal = ({ isOpen, onClose, title, children }: ModalProps) => {
   return createPortal(
     <div
       className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4 animate-in fade-in duration-200 cursor-pointer"
-      onClick={onClose}
+      onMouseDown={(e) => {
+        backdropPressRef.current = e.target === e.currentTarget;
+      }}
+      onClick={(e) => {
+        // Only a press that started and ended on the backdrop closes; a text
+        // selection dragged out of the dialog must not discard the form.
+        const startedOnBackdrop = backdropPressRef.current;
+        backdropPressRef.current = false;
+        if (startedOnBackdrop && e.target === e.currentTarget) onClose();
+      }}
     >
       <div
         ref={modalRef}

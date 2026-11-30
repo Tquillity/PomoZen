@@ -13,7 +13,13 @@ import {
 
 export const ScheduleMeter = () => {
   const mode = useTimeStore((state) => state.mode);
-  const pomodorosCompleted = useTimeStore((state) => state.pomodorosCompleted);
+  const rawPomodorosCompleted = useTimeStore((state) => state.pomodorosCompleted);
+  // In overtime the finished pomodoro is already counted, but it is still the
+  // session on screen: show it as current until the user finishes overtime.
+  const isOverflowing = useTimeStore((state) => state.overflowStartedAt !== null);
+  const pomodorosCompleted = isOverflowing && mode === 'pomodoro'
+    ? Math.max(0, rawPomodorosCompleted - 1)
+    : rawPomodorosCompleted;
   const timeLeft = useTimeStore((state) => state.timeLeft);
   const resetCycle = useTimeStore((state) => state.resetCycle);
   const perCycle = useSettingsStore((state) => clampLongBreakInterval(state.longBreakInterval));

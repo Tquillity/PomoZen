@@ -17,7 +17,8 @@ Paths used below:
 - [ ] 3. Fedora COPR repository (free, 15 min)
 - [ ] 4. Flathub submission (free, a few hours plus review)
 - [ ] 5. Every release: add a CHANGELOG.md section
-- [ ] 6. Optional: Render cache headers for the website
+- [ ] 6. Render headers for the website (the anti-framing headers are a security fix, the cache headers are optional)
+- [ ] 7. Know the new release flow: releases stay a draft until every build passes
 
 ---
 
@@ -42,7 +43,7 @@ the project thread, so the fix arrives as an update.
 - [ ] Tray menu: "Check for updates" says you're up to date.
 - [ ] Closing the window hides it to the tray. The tray tooltip shows the countdown and your intention.
 - [ ] Ctrl+Alt+P starts and pauses from any app, and Ctrl+Alt+O shows the window.
-- [ ] The mini timer (from the tray) stays on top and shows Flow as "12:34 · Flow".
+- [ ] The mini timer (from the tray, and from its shortcut) opens without the app freezing, stays on top and shows Flow as "12:34 · Flow".
 - [ ] At the end of a session, the notification has buttons (Start break / +5 min / Skip), and they work while PomoZen is running.
 - [ ] Settings → Desktop: idle auto-pause pauses after N minutes without input.
 - [ ] The taskbar shows progress and a coloured mode dot.
@@ -242,7 +243,9 @@ notes shown in the app's update banner.
 
 ## 6. Render (website hosting)
 
-Optional, improves repeat-visit speed (Lighthouse already passes without it):
+The `X-Frame-Options` / `frame-ancestors` line below is a security fix: the
+review found the live site sends neither, so another site can frame
+pomozen.online (clickjacking). The cache headers only improve repeat-visit speed.
 
 1. Render dashboard → the PomoZen static site → **Headers** → add:
    - Path `/assets/*` → `Cache-Control: public, max-age=31536000, immutable`
@@ -256,11 +259,26 @@ Optional, improves repeat-visit speed (Lighthouse already passes without it):
 
 ---
 
+## 7. Release flow (since the full-app review)
+
+The Desktop Release workflow now creates the GitHub release as a **draft**, and
+a final "Publish release" job makes it public only when the Windows and Linux
+builds and `latest.json` are all uploaded. Installed apps only see public
+releases, so nothing reaches users until it is complete.
+
+If a build fails, the release stays a draft. Open the workflow run, click
+**Re-run failed jobs**, and the publish job runs once they pass. To give up on
+that version instead, delete the draft on the Releases page.
+
+---
+
 ## Product decisions you can reverse
 
 I made these choices on your behalf. Say the word to change any of them.
 - A Flow session at least one pomodoro long counts as 1 pomodoro.
 - Overflow (counting past 00:00) is capped at 2 hours.
+- A Flow session stops by itself after 4 hours of running time and logs at most 4 hours (`FLOW_CAP_MS` in `useTimeStore.ts`).
+- "Clear All" tasks asks for confirmation.
 - First-run onboarding only shows in the desktop app, not on the website.
 - The default focus and short-break colours are darker so they meet WCAG AA contrast. Colours you customised were left alone.
 - After a long sleep, the timer stops at the next mode instead of counting the time away as focus.

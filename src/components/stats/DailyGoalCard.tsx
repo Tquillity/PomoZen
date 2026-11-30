@@ -43,6 +43,10 @@ export const DailyGoalCard = () => {
 
       <div
         className="mt-4 h-3 overflow-hidden rounded-full border border-white/10 bg-black/20"
+        role="progressbar"
+        aria-valuemin={0}
+        aria-valuemax={progress.goal}
+        aria-valuenow={Math.min(progress.completed, progress.goal)}
         aria-label={`Daily goal progress: ${progress.completed} of ${progress.goal} pomodoros completed`}
       >
         <div

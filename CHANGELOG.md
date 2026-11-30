@@ -8,6 +8,46 @@ workflow copies the section for each version into the GitHub release and into
 the update notes the app shows before it installs an update, so every release
 needs a section here.
 
+## [Unreleased]
+
+### Fixed
+- Space now starts the timer the same way the Start button does, so ticking
+  and ambient sounds play for keyboard users too.
+- The cycle meter no longer jumps to the next pomodoro while the finished one
+  is running into overtime.
+- Completing the active task stops it from collecting further pomodoros.
+- A Flow session left running (overnight, laptop asleep) now stops by itself
+  after 4 hours and logs at most 4 hours instead of the whole night.
+- Turning off "Sound Effects" now also silences button clicks.
+- Alarm, click, tick and ambient sounds are now stored by the website's
+  offline cache, so they also play offline. On iPhone and iPad the alarm is
+  unlocked by the first Start tap.
+- Decoded breathing-voice audio is released after each session.
+- The reflection card no longer disappears while you type a note when the
+  mouse leaves it.
+- Dragging a text selection out of a dialog no longer closes it.
+- "Clear All" tasks now asks first.
+- Blocks moved on a bigger screen are pulled back into view on a smaller one,
+  and there is a "Reset layout" command in the command palette (Ctrl+K).
+- Accessibility: names for the preset buttons, progress semantics for the
+  daily goal bar and stats bars, stronger contrast for faint text, the task
+  delete button is visible on touch screens, and the layout fits mobile
+  browser toolbars.
+- Importing a backup keeps your presets if the backup has none, resets any
+  Flow or overtime run in progress, and no longer rejects a whole file over
+  one unknown breathing-technique or routine id.
+- "Factory reset" after a crash now clears every PomoZen store, not just three.
+- The "data will not be saved" warning is shown when browser storage is
+  unavailable (it used to fire before the app was listening).
+- A corrupt-data copy is only reported as kept when it was actually saved.
+- Desktop: settings and the Do Not Disturb restore file are written
+  atomically; the mini timer window is opened off the UI thread (avoids a
+  known Windows hang); the desktop build no longer carries the website's CSP.
+- Releases are now created as drafts and published only after every
+  installer and the update file are uploaded, so a failed build can no longer
+  leave installed apps pointing at an incomplete release. CI runs the Rust
+  unit tests.
+
 ## [1.8.0] - 2026-11-30
 
 ### Added

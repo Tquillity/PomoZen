@@ -78,6 +78,17 @@ describe('useTaskStore', () => {
       
       expect(useTaskStore.getState().tasks[0].completed).toBe(false);
     });
+
+    it('clears the active task when it is completed', () => {
+      const { addTask, toggleTask, setActiveTask } = useTaskStore.getState();
+      addTask('Task', 1);
+      const taskId = useTaskStore.getState().tasks[0].id;
+      setActiveTask(taskId);
+
+      toggleTask(taskId);
+
+      expect(useTaskStore.getState().activeTaskId).toBeNull();
+    });
   });
 
   describe('setActiveTask', () => {
