@@ -268,6 +268,7 @@ export const useTimeStore = create<TimeState>()(
         let lastCompletedMode: TimerMode = mode;
         let keepRunning = true;
         let iterations = 0;
+        const completedSessions: Array<{ mode: TimerMode; endedAt: number; nextMode: TimerMode }> = [];
 
         while (endAt <= now && iterations < MAX_CATCH_UP_SESSIONS) {
           lastCompletedMode = mode;
@@ -276,6 +277,7 @@ export const useTimeStore = create<TimeState>()(
           }
 
           const next = getNextSessionState(mode, pomodorosCompleted, history, endAt);
+          completedSessions.push({ mode, endedAt: endAt, nextMode: next.mode });
           mode = next.mode;
           pomodorosCompleted = next.pomodorosCompleted;
           history = next.history;
@@ -314,6 +316,14 @@ export const useTimeStore = create<TimeState>()(
           });
         }
 
+        // Session log hook: one event per completed session, oldest first.
+        completedSessions.forEach((session, index) => {
+          events.emit('session:completed', {
+            ...session,
+            continues: index < completedSessions.length - 1 || keepRunning,
+          });
+        });
+
         events.emit('timer:complete', lastCompletedMode);
         return keepRunning ? 'running' : 'stopped';
       };
@@ -344,12 +354,14 @@ export const useTimeStore = create<TimeState>()(
           if (isRunning) return;
 
           const seconds = timeLeft > 0 ? timeLeft : getDuration(mode);
+          const startedAt = Date.now();
           set({
             isRunning: true,
             timeLeft: seconds,
-            sessionEndAt: Date.now() + seconds * 1000,
+            sessionEndAt: startedAt + seconds * 1000,
             sessionToken: sessionToken + 1,
           });
+          events.emit('session:started', { mode, at: startedAt });
           await startWorker();
         },
 
@@ -367,15 +379,20 @@ export const useTimeStore = create<TimeState>()(
               : current.timeLeft;
 
           stopSession({ timeLeft });
+          if (current.isRunning) {
+            events.emit('session:paused', { at: now });
+          }
           callWorker((worker) => worker.pause());
         },
 
         resetTimer: () => {
+          events.emit('session:stopped', { mode: get().mode, at: Date.now(), outcome: 'abandoned' });
           stopSession({ timeLeft: getDuration(get().mode) });
           callWorker((worker) => worker.reset());
         },
 
         resetCycle: () => {
+          events.emit('session:stopped', { mode: get().mode, at: Date.now(), outcome: 'abandoned' });
           stopSession({
             pomodorosCompleted: 0,
             mode: 'pomodoro',
@@ -385,6 +402,7 @@ export const useTimeStore = create<TimeState>()(
         },
 
         setMode: (mode) => {
+          events.emit('session:stopped', { mode: get().mode, at: Date.now(), outcome: 'abandoned' });
           stopSession({ mode, timeLeft: getDuration(mode) });
           callWorker((worker) => worker.reset());
         },
@@ -394,6 +412,8 @@ export const useTimeStore = create<TimeState>()(
 
           const shouldIncrement =
             mode === 'pomodoro' && targetMode !== 'pomodoro';
+
+          events.emit('session:stopped', { mode, at: Date.now(), outcome: 'skipped' });
 
           stopSession({
             pomodorosCompleted: shouldIncrement ? pomodorosCompleted + 1 : pomodorosCompleted,

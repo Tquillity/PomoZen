@@ -5,6 +5,7 @@ import { useTaskStore } from '../store/useTaskStore';
 import { useDayRollover } from '../hooks/useDayRollover';
 import { FinishEstimate } from './tasks/FinishEstimate';
 import { NEW_TASK_INPUT_ID } from '../services/command.service';
+import { TaskTagPicker } from './TaskTagPicker';
 import {
   getTaskPlanningSummary,
   getTaskStatusLabel,
@@ -397,6 +398,8 @@ export const TaskBoard = () => {
                 )}
               </div>
             </div>
+
+            <TaskTagPicker task={task} />
 
             <div className="flex items-center justify-between sm:justify-end gap-3 sm:pl-2">
                 <div className="flex flex-col items-end gap-1">

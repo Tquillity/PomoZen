@@ -25,6 +25,8 @@ interface TaskState {
   moveTaskBy: (id: string, delta: number) => void;
   /** Carry unfinished tasks over to `today` and archive older completed ones. */
   rolloverToDay: (today?: string) => void;
+  /** Replace the tags of a task (empty list removes them). */
+  setTaskTags: (id: string, tagIds: string[]) => void;
 }
 
 /** Drop the active task when it is gone or archived. */
@@ -38,7 +40,7 @@ const keepActiveId = (tasks: Task[], activeTaskId: string | null) =>
  * v0 -> v1: tasks gain `plannedFor` (the day they are first loaded).
  */
 export const migrateTaskState = (persistedState: unknown, version: number): unknown => {
-  if (!isRecord(persistedState)) return persistedState;
+  if (!isRecord(persistedState)) return {};
   if (version < 1 && Array.isArray(persistedState.tasks)) {
     const today = getDayKey();
     return {
@@ -86,6 +88,20 @@ export const useTaskStore = create<TaskState>()(
       })),
 
       clearTasks: () => set({ tasks: [], activeTaskId: null }),
+
+      setTaskTags: (id, tagIds) => set((state) => ({
+        tasks: state.tasks.map((t) => {
+          if (t.id !== id) return t;
+          const unique = Array.from(new Set(tagIds));
+          if (unique.length === 0) {
+            const { tagIds: _removed, ...rest } = t;
+            void _removed;
+            return rest;
+          }
+          return { ...t, tagIds: unique };
+        })
+      })),
+
 
       // Archived (earlier days') tasks are kept: they still count in insights.
       clearCompletedTasks: () => set((state) => ({

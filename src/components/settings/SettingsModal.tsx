@@ -10,6 +10,7 @@ import { Modal } from '../common/Modal';
 import { PlannerSettings } from './PlannerSettings';
 import { exportSettingsOnly, importSettingsOnly } from '../../services/storage.service';
 import { DesktopSettings } from './DesktopSettings';
+import { InsightsSettings } from './InsightsSettings';
 
 interface SettingsModalProps {
   isOpen: boolean;
@@ -421,6 +422,8 @@ export const SettingsModal = ({ isOpen, onClose }: SettingsModalProps) => {
             </div>
           )}
         </div>
+
+        <InsightsSettings />
 
         {import.meta.env.MODE === 'desktop' && <DesktopSettings />}
 

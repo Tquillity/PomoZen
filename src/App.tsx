@@ -16,6 +16,7 @@ import { SwitchModeModal } from './components/modals/SwitchModeModal';
 import { ShortcutCheatSheet } from './components/modals/ShortcutCheatSheet';
 import { CommandPalette } from './components/common/CommandPalette';
 import { IntentionPrompt } from './components/timer/IntentionPrompt';
+import { ReflectionPrompt } from './components/stats/ReflectionPrompt';
 
 import { useTheme } from './hooks/useTheme';
 import { useTimerEffects } from './hooks/useTimerEffects';
@@ -158,6 +159,7 @@ function App() {
       <VisualBell />
       {UpdateBanner && <Suspense fallback={null}><UpdateBanner /></Suspense>}
       <SessionAnnouncer />
+      <ReflectionPrompt />
       <ZenPlayer />
 
       <main className="flex-1 w-full overflow-y-auto custom-scrollbar z-10">
