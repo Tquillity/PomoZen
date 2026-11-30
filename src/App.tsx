@@ -1,7 +1,10 @@
 import { useEffect, useState, Suspense, lazy } from 'react';
+import clsx from 'clsx';
 
 import { TaskBoard } from './components/TaskBoard';
 import { Footer } from './components/layout/Footer';
+import { LayoutLockButton } from './components/layout/LayoutLockButton';
+import { MovableBlock } from './components/layout/MovableBlock';
 import { DailyGoalCard } from './components/stats/DailyGoalCard';
 import { TimerDisplay } from './components/timer/TimerDisplay';
 import { TimerControls } from './components/timer/TimerControls';
@@ -27,9 +30,11 @@ import { useDocumentTitle } from './hooks/useDocumentTitle';
 import { useKeyboardShortcuts } from './hooks/useKeyboardShortcuts';
 import { useFocusMode } from './hooks/useFocusMode';
 import { useWallClockSync } from './hooks/useWallClockSync';
+import { useWideLayout } from './hooks/useDraggableBlock';
 
 import { useSettingsStore } from './store/useSettingsStore';
 import { useTimeStore } from './store/useTimeStore';
+import { useLayoutStore } from './store/useLayoutStore';
 
 import { setStorageQuotaErrorHandler } from './utils/storageWrapper';
 import { IS_DESKTOP } from './utils/platform';
@@ -62,6 +67,9 @@ function App() {
   useWallClockSync();
 
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
+  const isWide = useWideLayout();
+  const goalDocked = useLayoutStore((s) => s.goalDocked);
+  const setGoalDocked = useLayoutStore((s) => s.setGoalDocked);
   const [isStatsOpen, setIsStatsOpen] = useState(false);
   const [isColorPsychOpen, setIsColorPsychOpen] = useState(false);
   const [isGuideOpen, setIsGuideOpen] = useState(false);
@@ -162,6 +170,28 @@ function App() {
     }
   };
 
+  const goalBlock = (
+    <MovableBlock
+      id="left"
+      label="Daily goal"
+      className={clsx(
+        'w-full flex justify-center shrink-0',
+        goalDocked && isWide ? 'mt-2 xl:w-auto' : 'xl:col-start-1 xl:row-start-2 xl:w-auto xl:justify-self-end xl:self-center'
+      )}
+      actions={
+        <button
+          type="button"
+          onClick={() => setGoalDocked(!goalDocked)}
+          className="whitespace-nowrap rounded-full border border-white/25 bg-black/45 px-3 py-1 text-[11px] font-semibold uppercase tracking-[0.14em] text-white shadow-lg backdrop-blur-md hover:bg-black/60 focus:outline-none focus-visible:ring-2 focus-visible:ring-white/70"
+        >
+          {goalDocked ? 'Undock' : 'Dock under timer'}
+        </button>
+      }
+    >
+      <DailyGoalCard />
+    </MovableBlock>
+  );
+
   return (
     <div className="h-screen w-full flex flex-col items-center transition-colors duration-500 relative overflow-hidden bg-(--theme-bg)">
 
@@ -173,9 +203,14 @@ function App() {
       <ZenPlayer />
 
       <main className="flex-1 w-full overflow-y-auto custom-scrollbar z-10">
-        <div className="app-shell mx-auto flex w-full max-w-5xl flex-col items-center gap-3 px-3 pb-4 pt-3 sm:gap-4 sm:px-4 sm:pt-6 xl:grid xl:h-full xl:max-w-[1760px] xl:grid-cols-[minmax(0,1fr)_minmax(560px,640px)_minmax(0,1fr)] xl:grid-rows-[auto_minmax(0,1fr)] xl:items-start xl:gap-x-10 xl:gap-y-4 xl:px-10 xl:pb-6">
-          {/* Wide screens (xl): goal | timer | tasks in three columns, no page scroll. */}
-          <div className="flex w-full justify-end xl:col-span-3">
+        <div className={clsx(
+          'app-shell mx-auto flex w-full max-w-5xl flex-col items-center gap-3 px-3 pb-4 pt-3 sm:gap-4 sm:px-4 sm:pt-6 xl:grid xl:h-full xl:grid-rows-[auto_minmax(0,1fr)] xl:items-start xl:gap-x-10 xl:gap-y-4 xl:px-10 xl:pb-6',
+          goalDocked
+            ? 'xl:max-w-[1360px] xl:grid-cols-[minmax(0,1fr)_auto]'
+            : 'xl:max-w-[1760px] xl:grid-cols-[minmax(0,1fr)_minmax(560px,640px)_minmax(0,1fr)]'
+        )}>
+          {/* Wide screens (xl): goal | timer | tasks in three columns (or two with the goal docked under the timer), no page scroll. Blocks can be moved while the layout is unlocked. */}
+          <MovableBlock id="header" label="Header" handle="left" className="flex w-full justify-end xl:col-span-full">
             <div className="flex flex-wrap items-center justify-end gap-2">
               <div className="hidden lg:flex flex-wrap gap-2">
                 <button onClick={() => setIsColorPsychOpen(true)} className="bg-white/20 hover:bg-white/30 text-white text-xs sm:text-sm font-medium px-3 sm:px-4 py-2 rounded-full transition-colors cursor-pointer whitespace-nowrap">Color Psychology</button>
@@ -206,6 +241,7 @@ function App() {
                 </button>
               </div>
 
+              <LayoutLockButton />
               <button onClick={() => setIsStatsOpen(true)} className="bg-white/20 p-2 rounded-full hover:bg-white/30 text-white transition-colors cursor-pointer flex items-center justify-center" aria-label="Stats" title="Stats">
                 <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor" className="w-5 h-5"><path strokeLinecap="round" strokeLinejoin="round" d="M3 13.125C3 12.504 3.504 12 4.125 12h2.25c.621 0 1.125.504 1.125 1.125v6.75C7.5 20.496 6.996 21 6.375 21h-2.25A1.125 1.125 0 0 1 3 19.875v-6.75ZM9.75 8.625c0-.621.504-1.125 1.125-1.125h2.25c.621 0 1.125.504 1.125 1.125v11.25c0 .621-.504 1.125-1.125 1.125h-2.25a1.125 1.125 0 0 1-1.125-1.125V8.625ZM16.5 4.125c0-.621.504-1.125 1.125-1.125h2.25C20.496 3 21 3.504 21 4.125v15.75c0 .621-.504 1.125-1.125 1.125h-2.25a1.125 1.125 0 0 1-1.125-1.125V4.125Z" /></svg>
               </button>
@@ -213,9 +249,16 @@ function App() {
                 <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor" className="w-5 h-5"><path strokeLinecap="round" strokeLinejoin="round" d="M9.594 3.94c.09-.542.56-.94 1.11-.94h2.593c.55 0 1.02.398 1.11.94l.213 1.281c.063.374.313.686.645.87.074.04.147.083.22.127.324.196.72.257 1.075.124l1.217-.456a1.125 1.125 0 0 1 1.37.49l1.296 2.247a1.125 1.125 0 0 1-.26 1.431l-1.003.827c-.293.24-.438.613-.431.992a6.759 6.759 0 0 1 0 .255c-.007.378.138.75.43.99l1.005.828c.424.35.534.954.26 1.43l-1.298 2.247a1.125 1.125 0 0 1-1.369.491l-1.217-.456c-.355-.133-.75-.072-1.076.124a6.57 6.57 0 0 1-.22.128c-.331.183-.581.495-.644.869l-.213 1.28c-.09.543-.56.941-1.11.941h-2.594c-.55 0-1.02-.398-1.11-.94l-.213-1.281c-.062-.374-.312-.686-.644-.87a6.52 6.52 0 0 1-.22-.127c-.325-.196-.72-.257-1.076-.124l-1.217.456a1.125 1.125 0 0 1-1.369-.49l-1.297-2.247a1.125 1.125 0 0 1 .26-1.431l1.004-.827c.292-.24.437-.613.43-.992a6.932 6.932 0 0 1 0-.255c.007-.378-.138-.75-.43-.99l-1.004-.828a1.125 1.125 0 0 1-.26-1.43l1.297-2.247a1.125 1.125 0 0 1 1.37-.491l1.216.456c.356.133.751.072 1.076-.124.072-.044.146-.087.22-.128.332-.183.582-.495.644-.869l.214-1.281Z" /></svg>
               </button>
             </div>
-          </div>
+          </MovableBlock>
 
-          <div className="flex w-full flex-col items-center gap-3 sm:gap-4 xl:col-start-2 xl:row-start-2 xl:self-center">
+          <MovableBlock
+            id="center"
+            label="Timer"
+            className={clsx(
+              'flex w-full flex-col items-center gap-3 sm:gap-4 xl:row-start-2 xl:self-center',
+              goalDocked ? 'xl:col-start-1' : 'xl:col-start-2'
+            )}
+          >
           <ModeSwitcher onDirtySwitch={handleDirtySwitch} />
           <ScheduleMeter />
           <TimerErrorBanner />
@@ -231,18 +274,25 @@ function App() {
           </div>
 
           <FocusExtras />
-          </div>
 
-          <div className="w-full flex justify-center shrink-0 xl:col-start-1 xl:row-start-2 xl:justify-end xl:self-center">
-            <DailyGoalCard />
-          </div>
+          {goalDocked && isWide && goalBlock}
+          </MovableBlock>
 
-          <div className="w-full flex justify-center shrink-0 mb-4 xl:col-start-3 xl:row-start-2 xl:mb-0 xl:h-full xl:min-h-0 xl:justify-start">
+          {!(goalDocked && isWide) && goalBlock}
+
+          <MovableBlock
+            id="right"
+            label="Tasks"
+            className={clsx(
+              'w-full flex justify-center shrink-0 mb-4 xl:row-start-2 xl:mb-0 xl:h-full xl:min-h-0 xl:w-auto xl:justify-self-start',
+              goalDocked ? 'xl:col-start-2' : 'xl:col-start-3'
+            )}
+          >
             <TaskBoard />
-          </div>
+          </MovableBlock>
 
           {SEOContent && (
-            <div className="shrink-0 w-full xl:col-span-3">
+            <div className="shrink-0 w-full xl:col-span-full">
               <Suspense fallback={null}>
                 <SEOContent />
               </Suspense>

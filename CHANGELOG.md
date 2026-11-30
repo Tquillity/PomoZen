@@ -17,6 +17,12 @@ needs a section here.
 - The bottom bar with the old "v1.1" label is gone.
 
 ### Added
+- Movable layout on wide screens. Click the lock button in the header to
+  unlock, then drag the header, timer, daily goal or tasks by their handles (or
+  use the arrow keys on a handle). Click the lock again to freeze the layout.
+  "Reset layout" puts everything back.
+- The daily goal card can dock under the timer for a two-column layout. Drop it
+  on the timer, or use "Dock under timer" while the layout is unlocked.
 - A "Your data" section in Settings with Export all data, Import data and the
   real app version. This replaces the Export and Import buttons from the bottom
   bar.
