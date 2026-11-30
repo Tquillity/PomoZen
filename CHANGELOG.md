@@ -1,0 +1,91 @@
+# Changelog
+
+All notable changes to PomoZen are listed here. The newest version is at the top.
+
+The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
+PomoZen uses [semantic versioning](https://semver.org/). The desktop release
+workflow copies the section for each version into the GitHub release and into
+the update notes the app shows before it installs an update, so every release
+needs a section here.
+
+## [1.5.0] - 2026-11-30
+
+### Added
+- A "Check for updates" item in the tray menu, and a badge on the tray icon when
+  an update is ready.
+- Flow mode and overflow time are now shown in the tray and in the mini timer.
+- Your session intention is shown in the tray.
+- Action buttons on notifications, so you can act on them without opening the
+  window.
+- The timer can pause by itself when you step away from your computer.
+- Optional Do Not Disturb during focus on GNOME (Fedora): other apps' notification
+  banners are hidden while you focus and come back afterwards.
+- A limit on how much time is counted when your computer sleeps during a
+  session, so a closed laptop does not add hours of "focus".
+- Daily automatic backups of your tasks, settings and statistics, with
+  "Restore from backup" in Settings.
+- The version number and a "Check for updates" button in Settings, and a short
+  "Updated to" note after an update.
+- A small dot on the Windows taskbar icon showing the current mode.
+- Packaging for a Fedora COPR repository, so Fedora users can soon get updates with
+  `dnf upgrade`.
+- Groundwork for a Flathub release.
+- Release notes like these are shown in the app before an update installs.
+
+### Changed
+- Your data is now saved in the app's own data folder, so it survives browser
+  storage clean-ups.
+- The Windows installer can be code-signed, which removes the "Windows protected
+  your PC" warning once signing is switched on.
+- The website loads much faster: sounds, analytics and rarely used dialogs now
+  load only when they are needed.
+- Better app icons on Android and other systems that crop icons into shapes.
+
+### Fixed
+- PomoZen recovers safely if its saved data is damaged, instead of losing
+  everything or failing to start.
+
+## [1.4.0] - 2026-11-30
+
+### Added
+- A session log and insights that show when and how well you focus.
+- Tags for tasks.
+- A planner that estimates when you will finish your task list.
+- An intention prompt to set what you want to get done before each session.
+- A command palette for quick keyboard access to every action.
+- Flow mode, which lets you keep going when you are in the zone, and overflow
+  time that counts how far past the timer you went.
+- Commitment mode, which asks you to confirm before you give up on a session.
+- Break coaching with guided breathing during breaks.
+- A sound mixer to blend several ambient sounds, each with its own volume.
+- A short welcome tour the first time you open the desktop app.
+- A goal plant that grows as you reach your daily goal.
+
+## [1.3.0] - 2026-11-30
+
+### Added
+- A tray icon with the time remaining and quick controls.
+- Closing the window keeps PomoZen running in the tray, so your timer keeps
+  going.
+- The alarm now plays even when the window is hidden.
+- Global keyboard shortcuts to start, pause and show the timer from any app.
+- A small always-on-top mini timer.
+- An option to start PomoZen when you log in.
+
+### Changed
+- A much smaller installer.
+
+### Fixed
+- The timer stays accurate when the window is hidden or the computer is busy.
+- Accessibility fixes for keyboard and screen reader users.
+
+## [1.2.0] - 2026-11-30
+
+### Added
+- Automatic updates for the desktop app. Updates are signed, so the app only
+  installs updates that really come from PomoZen.
+
+[1.5.0]: https://github.com/Tquillity/PomoZen/compare/v1.4.0...HEAD
+[1.4.0]: https://github.com/Tquillity/PomoZen/compare/v1.3.0...v1.4.0
+[1.3.0]: https://github.com/Tquillity/PomoZen/compare/v1.2.0...v1.3.0
+[1.2.0]: https://github.com/Tquillity/PomoZen/releases/tag/v1.2.0

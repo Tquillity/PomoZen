@@ -30,9 +30,66 @@ const isRecord = (value: unknown): value is Record<string, unknown> =>
 export const getCorruptBackupKey = (key: string, now: number = Date.now()) =>
   `${key}.corrupt-${now}`;
 
+/** Corrupt-value copies kept per store key; older ones are deleted. */
+export const MAX_CORRUPT_BACKUPS_PER_KEY = 3;
+
+/** Fired (on window) whenever a corrupt-value copy is made. */
+export const CORRUPT_BACKUP_EVENT = 'pomozen:corrupt-backup';
+
+const CORRUPT_MARKER = '.corrupt-';
+
+/** Corrupt-value copies created since the app started and not yet shown. */
+let unseenCorruptBackups: string[] = [];
+
+/** Take (and forget) the corrupt-value copies created since the last call. */
+export const consumeNewCorruptBackups = (): string[] => {
+  const taken = unseenCorruptBackups;
+  unseenCorruptBackups = [];
+  return taken;
+};
+
+const corruptStamp = (key: string): number => {
+  const stamp = Number(key.slice(key.lastIndexOf(CORRUPT_MARKER) + CORRUPT_MARKER.length));
+  return Number.isFinite(stamp) ? stamp : 0;
+};
+
+/**
+ * Keep at most `max` corrupt-value copies per store key (the newest ones).
+ * With `key`, only that key's copies are pruned.
+ */
+export const pruneCorruptBackups = (
+  key?: string,
+  max: number = MAX_CORRUPT_BACKUPS_PER_KEY
+): string[] => {
+  const storage = getStorage();
+  const byKey = new Map<string, string[]>();
+  for (let i = 0; i < storage.length; i += 1) {
+    const name = storage.key(i);
+    if (!name) continue;
+    const at = name.lastIndexOf(CORRUPT_MARKER);
+    if (at <= 0) continue;
+    const base = name.slice(0, at);
+    if (key !== undefined && base !== key) continue;
+    byKey.set(base, [...(byKey.get(base) ?? []), name]);
+  }
+
+  const removed: string[] = [];
+  for (const names of byKey.values()) {
+    names
+      .sort((a, b) => corruptStamp(b) - corruptStamp(a))
+      .slice(max)
+      .forEach((name) => {
+        storage.removeItem(name);
+        removed.push(name);
+      });
+  }
+  return removed;
+};
+
 /**
  * Copy a raw stored value to `<key>.corrupt-<timestamp>` so that it is not
- * lost when the store overwrites it with defaults.
+ * lost when the store overwrites it with defaults. Only the newest
+ * MAX_CORRUPT_BACKUPS_PER_KEY copies per key are kept.
  */
 export const backupCorruptValue = (key: string, raw?: string | null): string | null => {
   const storage = getStorage();
@@ -41,17 +98,17 @@ export const backupCorruptValue = (key: string, raw?: string | null): string | n
     return null;
   }
 
-  const backupKey = getCorruptBackupKey(key);
+  let backupKey = getCorruptBackupKey(key);
+  // Two copies in the same millisecond must not overwrite each other.
+  for (let bump = 1; storage.getItem(backupKey) !== null && bump < 1000; bump += 1) {
+    backupKey = getCorruptBackupKey(key, Date.now() + bump);
+  }
   storage.setItem(backupKey, value);
+  pruneCorruptBackups(key);
 
+  unseenCorruptBackups = [...unseenCorruptBackups.filter((k) => k !== backupKey), backupKey];
   if (typeof window !== 'undefined') {
-    window.dispatchEvent(
-      new CustomEvent('storage-error', {
-        detail: {
-          message: 'Some saved data could not be read. A backup copy was kept.',
-        },
-      })
-    );
+    window.dispatchEvent(new CustomEvent(CORRUPT_BACKUP_EVENT, { detail: { key: backupKey } }));
   }
 
   return backupKey;

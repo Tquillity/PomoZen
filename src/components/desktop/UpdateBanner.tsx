@@ -2,6 +2,8 @@ import { useEffect } from 'react';
 
 import { useUpdateStore } from '../../store/useUpdateStore';
 import { dismissUpdate, installUpdate, startUpdateChecks } from '../../services/updater.service';
+import { ReleaseNotes } from './ReleaseNotes';
+import { UpdatedToast } from './UpdatedToast';
 
 export const UpdateBanner = () => {
   const status = useUpdateStore((s) => s.status);
@@ -9,6 +11,7 @@ export const UpdateBanner = () => {
   const progress = useUpdateStore((s) => s.progress);
   const error = useUpdateStore((s) => s.error);
   const dismissed = useUpdateStore((s) => s.dismissed);
+  const notes = useUpdateStore((s) => s.notes);
 
   useEffect(() => {
     startUpdateChecks();
@@ -19,14 +22,16 @@ export const UpdateBanner = () => {
     status === 'downloading' ||
     status === 'ready' ||
     (status === 'error' && !dismissed);
-  if (!visible) return null;
-
   return (
+    <>
+    <UpdatedToast />
+    {visible && (
     <div
       role="status"
       aria-live="polite"
-      className="fixed bottom-4 left-1/2 z-50 flex max-w-[calc(100%-2rem)] -translate-x-1/2 items-center gap-3 app-surface rounded-xl px-4 py-3 text-sm text-white backdrop-blur"
+      className="fixed bottom-4 left-1/2 z-50 flex max-w-[calc(100%-2rem)] -translate-x-1/2 flex-col app-surface rounded-xl px-4 py-3 text-sm text-white backdrop-blur"
     >
+      <div className="flex flex-wrap items-center gap-3">
       {status === 'available' && (
         <>
           <span>PomoZen {version} is available.</span>
@@ -60,6 +65,17 @@ export const UpdateBanner = () => {
           </button>
         </>
       )}
+      </div>
+      {status === 'available' && notes && notes.trim() !== '' && (
+        <details className="mt-2 max-w-[32rem] group">
+          <summary className="cursor-pointer select-none text-xs font-semibold opacity-90 hover:opacity-100 focus-visible:outline focus-visible:outline-2">
+            What&apos;s new in v{version?.replace(/^v/, '')}
+          </summary>
+          <ReleaseNotes notes={notes} />
+        </details>
+      )}
     </div>
+    )}
+    </>
   );
 };

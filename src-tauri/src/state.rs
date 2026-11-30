@@ -18,12 +18,20 @@ const SETTINGS_FILE: &str = "desktop-settings.json";
 #[serde(rename_all = "camelCase", default)]
 pub struct DesktopSettings {
     pub close_to_tray: bool,
+    /// Pause a running focus session after `idle_minutes` without input.
+    pub idle_pause: bool,
+    pub idle_minutes: u32,
+    /// Silence other apps' notification banners during focus (GNOME only).
+    pub focus_dnd: bool,
 }
 
 impl Default for DesktopSettings {
     fn default() -> Self {
         Self {
             close_to_tray: true,
+            idle_pause: false,
+            idle_minutes: crate::idle::DEFAULT_MINUTES,
+            focus_dnd: false,
         }
     }
 }
@@ -40,6 +48,8 @@ pub struct DesktopState {
     /// The main window has been shown once (by the frontend or the fallback).
     pub main_shown: AtomicBool,
     pub timer: Mutex<TimerState>,
+    /// Version of an available update, reported by the frontend updater.
+    pub update_version: Mutex<Option<String>>,
 }
 
 impl DesktopState {
@@ -51,19 +61,29 @@ impl DesktopState {
             start_hidden,
             main_shown: AtomicBool::new(false),
             timer: Mutex::new(TimerState::default()),
+            update_version: Mutex::new(None),
         }
     }
 
     pub fn settings(&self) -> DesktopSettings {
         *self.settings.lock().unwrap_or_else(|e| e.into_inner())
     }
+
+    pub fn update_version(&self) -> Option<String> {
+        self.update_version
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .clone()
+    }
+}
+
+/// A file in the app's config directory.
+pub fn config_file(app: &AppHandle, name: &str) -> Option<PathBuf> {
+    app.path().app_config_dir().ok().map(|dir| dir.join(name))
 }
 
 fn settings_path(app: &AppHandle) -> Option<PathBuf> {
-    app.path()
-        .app_config_dir()
-        .ok()
-        .map(|dir| dir.join(SETTINGS_FILE))
+    config_file(app, SETTINGS_FILE)
 }
 
 pub fn load_settings(app: &AppHandle) -> DesktopSettings {

@@ -5,11 +5,12 @@ import { useTimeStore } from '../../store/useTimeStore';
 import { useIntentionSync } from '../../hooks/useIntentionSync';
 import { playClick } from '../../services/sound.service';
 import { INTENTION_MAX_LENGTH } from '../../utils/persistSchemas';
+import { isFocusMode } from '../../types';
 
 export const INTENTION_INPUT_ID = 'session-intention-input';
 
 /**
- * "What will you do?" before a focus session, and the locked-in intention
+ * "What will you do?" before a focus session (pomodoro or Flow), and the locked-in intention
  * shown under the timer while the session runs.
  */
 export const IntentionPrompt = () => {
@@ -41,7 +42,7 @@ export const IntentionPrompt = () => {
     );
   }
 
-  if (mode !== 'pomodoro' || isRunning) return null;
+  if (!isFocusMode(mode) || isRunning) return null;
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -70,7 +71,9 @@ export const IntentionPrompt = () => {
         className="w-full bg-black/20 text-white text-center placeholder-white/60 px-3.5 py-2 rounded-xl text-sm border border-white/5 focus:border-white/25 focus:outline-none focus:bg-black/35 transition-all"
       />
       <p id={`${INTENTION_INPUT_ID}-hint`} className="sr-only">
-        Optional. Press Enter to start the focus session.
+        {mode === 'flow'
+          ? 'Optional. Press Enter to start the Flow session.'
+          : 'Optional. Press Enter to start the focus session.'}
         {activeTitle ? ` Leave empty to use the active task: ${activeTitle}.` : ''}
       </p>
     </form>

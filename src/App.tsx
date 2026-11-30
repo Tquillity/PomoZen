@@ -12,10 +12,12 @@ import { ZenPlayer } from './components/sound/ZenPlayer';
 import { VisualBell } from './components/common/VisualBell';
 import { ErrorBoundary } from './components/common/ErrorBoundary';
 import { SessionAnnouncer } from './components/common/SessionAnnouncer';
+import { DataSafetyNotices } from './components/common/DataSafetyNotices';
 import { SwitchModeModal } from './components/modals/SwitchModeModal';
 import { FocusExtras } from './components/focus/FocusExtras';
 import { ShortcutCheatSheet } from './components/modals/ShortcutCheatSheet';
 import { CommandPalette } from './components/common/CommandPalette';
+import { MountWhenOpened } from './components/common/MountWhenOpened';
 import { IntentionPrompt } from './components/timer/IntentionPrompt';
 import { ReflectionPrompt } from './components/stats/ReflectionPrompt';
 
@@ -166,6 +168,7 @@ function App() {
       <VisualBell />
       {UpdateBanner && <Suspense fallback={null}><UpdateBanner /></Suspense>}
       <SessionAnnouncer />
+      <DataSafetyNotices />
       <ReflectionPrompt />
       <ZenPlayer />
 
@@ -277,23 +280,32 @@ function App() {
       <ShortcutCheatSheet />
 
       <Suspense fallback={null}>
-        <ErrorBoundary>
-          <SettingsModal isOpen={isSettingsOpen} onClose={() => setIsSettingsOpen(false)} />
-        </ErrorBoundary>
-        <ErrorBoundary>
-          <StatsModal isOpen={isStatsOpen} onClose={() => setIsStatsOpen(false)} />
-        </ErrorBoundary>
-        <ErrorBoundary>
-          <ColorPsychologyModal isOpen={isColorPsychOpen} onClose={() => setIsColorPsychOpen(false)} />
-        </ErrorBoundary>
+        {/* Lazy modals mount on first open so their chunks stay off the initial load. */}
+        <MountWhenOpened when={isSettingsOpen}>
+          <ErrorBoundary>
+            <SettingsModal isOpen={isSettingsOpen} onClose={() => setIsSettingsOpen(false)} />
+          </ErrorBoundary>
+        </MountWhenOpened>
+        <MountWhenOpened when={isStatsOpen}>
+          <ErrorBoundary>
+            <StatsModal isOpen={isStatsOpen} onClose={() => setIsStatsOpen(false)} />
+          </ErrorBoundary>
+        </MountWhenOpened>
+        <MountWhenOpened when={isColorPsychOpen}>
+          <ErrorBoundary>
+            <ColorPsychologyModal isOpen={isColorPsychOpen} onClose={() => setIsColorPsychOpen(false)} />
+          </ErrorBoundary>
+        </MountWhenOpened>
         {OnboardingModal && !onboarded && (
           <ErrorBoundary>
             <OnboardingModal />
           </ErrorBoundary>
         )}
-        <ErrorBoundary>
-          <PomodoroGuideModal isOpen={isGuideOpen} onClose={() => setIsGuideOpen(false)} />
-        </ErrorBoundary>
+        <MountWhenOpened when={isGuideOpen}>
+          <ErrorBoundary>
+            <PomodoroGuideModal isOpen={isGuideOpen} onClose={() => setIsGuideOpen(false)} />
+          </ErrorBoundary>
+        </MountWhenOpened>
       </Suspense>
     </div>
   );

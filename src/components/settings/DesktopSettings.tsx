@@ -2,12 +2,23 @@ import { useEffect, useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 
 import { cn } from '../../utils/cn';
+import { UpdateSettings } from './UpdateSettings';
 
 interface DesktopSettingsView {
   closeToTray: boolean;
   autostart: boolean;
   trayAvailable: boolean;
+  idlePause: boolean;
+  idleMinutes: number;
+  idleSupported: boolean;
+  focusDnd: boolean;
+  dndSupported: boolean;
+  platform: string;
+  version: string;
 }
+
+const IDLE_MIN = 1;
+const IDLE_MAX = 60;
 
 interface ToggleRowProps {
   id: string;
@@ -67,6 +78,28 @@ export const DesktopSettings = () => {
     });
   };
 
+  const saveIdle = (idlePause: boolean, idleMinutes: number) => {
+    const previous = settings;
+    setSettings({ ...settings, idlePause, idleMinutes });
+    invoke('set_idle_pause', { enabled: idlePause, minutes: idleMinutes }).catch(() => setSettings(previous));
+  };
+
+  const toggleFocusDnd = () => {
+    const focusDnd = !settings.focusDnd;
+    setSettings({ ...settings, focusDnd });
+    invoke('set_focus_dnd', { enabled: focusDnd }).catch(() => {
+      setSettings((s) => (s ? { ...s, focusDnd: !focusDnd } : s));
+    });
+  };
+
+  const onIdleMinutes = (raw: string) => {
+    const value = Number.parseInt(raw, 10);
+    if (!Number.isFinite(value)) return;
+    saveIdle(settings.idlePause, Math.min(IDLE_MAX, Math.max(IDLE_MIN, value)));
+  };
+
+  const isWindows = settings.platform === 'windows';
+
   return (
     <div className="app-modal-section app-subsurface rounded-[24px] p-4 sm:p-5">
       <h3 className="app-modal-section-title">Desktop</h3>
@@ -89,6 +122,53 @@ export const DesktopSettings = () => {
         checked={settings.autostart}
         onToggle={toggleAutostart}
       />
+      {settings.idleSupported && (
+        <>
+          <ToggleRow
+            id="toggle-idle-pause"
+            label="Pause when I'm away"
+            description={`Pauses a running focus session after ${settings.idleMinutes} min without keyboard or mouse input.${
+              isWindows ? '' : ' Works on GNOME and KDE.'
+            }`}
+            checked={settings.idlePause}
+            onToggle={() => saveIdle(!settings.idlePause, settings.idleMinutes)}
+          />
+          {settings.idlePause && (
+            <div className="flex items-center justify-between gap-4 rounded-xl bg-black/20 px-3 py-2.5">
+              <label htmlFor="idle-minutes" className="text-sm text-white">Minutes without input</label>
+              <input
+                id="idle-minutes"
+                type="number"
+                min={IDLE_MIN}
+                max={IDLE_MAX}
+                value={settings.idleMinutes}
+                onChange={(event) => onIdleMinutes(event.target.value)}
+                className="w-20 rounded-lg bg-black/30 px-2 py-1 text-right text-white"
+              />
+            </div>
+          )}
+        </>
+      )}
+      {settings.dndSupported ? (
+        <ToggleRow
+          id="toggle-focus-dnd"
+          label="Do Not Disturb during focus"
+          description="Hides other apps' notification banners while a focus session runs, and restores them afterwards."
+          checked={settings.focusDnd}
+          onToggle={toggleFocusDnd}
+        />
+      ) : (
+        isWindows && (
+          <ToggleRow
+            id="toggle-focus-dnd"
+            label="Do Not Disturb during focus"
+            description="Not available on Windows: apps cannot turn on Focus Assist. Use Windows' own Focus session or Do Not Disturb."
+            checked={false}
+            disabled
+            onToggle={() => {}}
+          />
+        )
+      )}
       <button
         type="button"
         onClick={() => void invoke('desktop_action', { action: 'window:mini' }).catch(() => {})}
@@ -100,6 +180,7 @@ export const DesktopSettings = () => {
         Shortcuts: <kbd className="font-mono">Ctrl+Alt+P</kbd> start/pause, <kbd className="font-mono">Ctrl+Alt+O</kbd> show/hide.
         On Wayland, bind a system shortcut to <code className="font-mono">pomozen --toggle</code>.
       </p>
+      <UpdateSettings version={settings.version} />
     </div>
   );
 };

@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=PomoZen
+GenericName=Pomodoro Timer
+Comment=Privacy-first Pomodoro timer with ambient soundscapes
+Exec=pomozen
+Icon=online.pomozen.desktop
+Terminal=false
+Categories=Office;ProjectManagement;
+Keywords=pomodoro;timer;focus;productivity;tomato;
+StartupNotify=true
+StartupWMClass=pomozen

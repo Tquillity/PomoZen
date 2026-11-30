@@ -24,16 +24,43 @@ export const ZEN_TRACK_LABELS: Record<ZenTrack, string> = {
 /** Quiet on purpose: the tick should sit far below the ambient mix. */
 const TICK_VOLUME = 0.25;
 
-const clickAudio = new Audio(CLICK_SRC);
-const alarmAudio = new Audio(ALARM_SRC);
+/**
+ * Creates an audio element that does not download anything until it is
+ * needed. `new Audio(src)` starts fetching immediately, which used to pull
+ * the sounds in on page load and hurt first-load performance.
+ */
+const createIdleAudio = (src: string): HTMLAudioElement => {
+  const audio = new Audio();
+  audio.preload = 'none';
+  audio.src = src;
+  return audio;
+};
+
+const clickAudio = createIdleAudio(CLICK_SRC);
+const alarmAudio = createIdleAudio(ALARM_SRC);
 let tickAudio: HTMLAudioElement | null = null;
+let alarmPrimed = false;
+
+/**
+ * Fetch the alarm once the user has interacted (first Start click), so it is
+ * buffered (and cached by the service worker for offline use) before the
+ * first session ends.
+ */
+const primeAlarm = () => {
+  if (alarmPrimed) return;
+  alarmPrimed = true;
+  alarmAudio.preload = 'auto';
+  alarmAudio.load();
+};
 
 export const playClick = () => {
   clickAudio.currentTime = 0;
   clickAudio.play().catch(() => {});
+  primeAlarm();
 };
 
 export const playAlarm = () => {
+  alarmPrimed = true;
   alarmAudio.currentTime = 0;
   alarmAudio.play().catch(() => {});
 };

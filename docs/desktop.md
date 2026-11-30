@@ -6,14 +6,25 @@ Download the installer for your system from the [Releases](https://github.com/Tq
 
 1. Download `PomoZen_x.y.z_x64-setup.exe` (or the `.msi`).
 2. Run it. The installer is per-user and does not need admin rights.
-3. The builds are **not code-signed yet**, so Microsoft Defender SmartScreen may show
-   "Windows protected your PC". Click **More info → Run anyway**. This warning goes away
-   once the app is code-signed.
+3. Until code signing is switched on, Microsoft Defender SmartScreen may show
+   "Windows protected your PC". Click **More info → Run anyway**. Signed releases
+   (Azure Artifact Signing, enabled by the release workflow once the Azure secrets are
+   configured) show "Tquillity" as the publisher instead.
 
 The app uses the WebView2 runtime that ships with Windows 10/11. If it is missing, the
 installer downloads it.
 
 ## Fedora (and other RPM distros)
+
+Recommended: install from the COPR repository so `dnf upgrade` keeps PomoZen up to date:
+
+```bash
+sudo dnf copr enable tquillity/pomozen
+sudo dnf install PomoZen
+```
+
+Or install the RPM from a release by hand (it does not update itself; a later
+`dnf install` of the COPR package upgrades it in place, since both are named `PomoZen`):
 
 ```bash
 sudo dnf install ./PomoZen-x.y.z-1.x86_64.rpm
@@ -74,3 +85,14 @@ packages.
 ```bash
 sudo apt install ./PomoZen_x.y.z_amd64.deb
 ```
+
+## Flatpak (Flathub)
+
+A Flathub manifest lives in `packaging/flatpak/` (submission pending). Inside Flatpak,
+updates come from Flathub, not from the in-app updater.
+
+## Release notes
+
+Every desktop release needs a `## [x.y.z]` section in `CHANGELOG.md`. The release
+workflow fails without it. That section becomes the GitHub release text and the
+`notes` in `latest.json`, which the app shows before installing an update.

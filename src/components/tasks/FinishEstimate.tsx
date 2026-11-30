@@ -7,7 +7,9 @@ import {
   estimateFinishTime,
   formatFinishTime,
   getRemainingPomodoros,
+  getTaskRemainingPomodoros,
 } from '../../utils/taskPlanner';
+import { secondsSince } from '../../utils/focusModes';
 import { clampLongBreakInterval } from '../../utils/timerSchedule';
 
 /**
@@ -18,19 +20,29 @@ import { clampLongBreakInterval } from '../../utils/timerSchedule';
 export const FinishEstimate = () => {
   const now = useMinuteClock();
   const remaining = useTaskStore((state) => getRemainingPomodoros(state.tasks));
+  const activeRemaining = useTaskStore((state) =>
+    state.activeTaskId === null
+      ? null
+      : getTaskRemainingPomodoros(state.tasks.find((t) => t.id === state.activeTaskId))
+  );
   const { durations, longBreakInterval } = useSettingsStore(
     useShallow((state) => ({
       durations: state.durations,
       longBreakInterval: state.longBreakInterval,
     }))
   );
-  const { mode, pomodorosCompleted, minutesLeft } = useTimeStore(
+  const { mode, pomodorosCompleted, minutesLeft, flowStartedAt, flowPausedMinutes } = useTimeStore(
     useShallow((state) => ({
       mode: state.mode,
       pomodorosCompleted: state.pomodorosCompleted,
       minutesLeft: Math.ceil(state.timeLeft / 60),
+      // Flow: the running anchor, or whole paused minutes (never every tick).
+      flowStartedAt: state.mode === 'flow' && state.isRunning ? state.flowStartedAt : null,
+      flowPausedMinutes: state.mode === 'flow' ? Math.floor(state.countUpSeconds / 60) : 0,
     }))
   );
+  const flowElapsedSeconds =
+    flowStartedAt !== null ? secondsSince(flowStartedAt, now) : flowPausedMinutes * 60;
 
   if (remaining === 0) return null;
 
@@ -42,6 +54,8 @@ export const FinishEstimate = () => {
     mode,
     timeLeft: minutesLeft * 60,
     now,
+    flowElapsedSeconds,
+    activeTaskRemainingPomodoros: activeRemaining,
   });
   if (finishAt === null) return null;
 

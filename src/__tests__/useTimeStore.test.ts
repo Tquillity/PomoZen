@@ -553,6 +553,64 @@ describe('useTimeStore', () => {
     });
   });
 
+  describe('sleep cap', () => {
+    const autoStartAll = (extra: Record<string, unknown> = {}) =>
+      (useSettingsStore.getState as ReturnType<typeof vi.fn>).mockReturnValue({
+        durations: { pomodoro: 1, short: 1, long: 1 },
+        autoStartBreaks: true,
+        autoStartPomodoros: true,
+        longBreakInterval: 4,
+        ...extra,
+      });
+
+    it('stops after the session that was running when away longer than a full cycle', async () => {
+      autoStartAll();
+      useTimeStore.setState({ isRunning: true, mode: 'pomodoro', pomodorosCompleted: 0, history: {}, sessionEndAt: 1_000 });
+
+      // A full cycle is 4 + 3 + 1 = 8 minutes; this is 10 hours later.
+      await useTimeStore.getState().syncWithWallClock(1_000 + 10 * 60 * 60 * 1000);
+
+      const state = useTimeStore.getState();
+      expect(state.pomodorosCompleted).toBe(1);
+      expect(state.mode).toBe('short');
+      expect(state.isRunning).toBe(false);
+      expect(state.sessionEndAt).toBeNull();
+      expect(state.timeLeft).toBe(60);
+      const day = format(new Date(1_000), 'yyyy-MM-dd');
+      expect(state.history[day]).toEqual({ pomodoro: 1, short: 0, long: 0 });
+      const completed = vi.mocked(events.emit).mock.calls.filter(([name]) => name === 'session:completed');
+      expect(completed.map(([, data]) => data)).toEqual([
+        { mode: 'pomodoro', endedAt: 1_000, nextMode: 'short', continues: false },
+      ]);
+      expect(timerCompleteCalls()).toHaveLength(1);
+    });
+
+    it('does not start overflow for away time', async () => {
+      autoStartAll({ overflowEnabled: true });
+      useTimeStore.setState({ isRunning: true, mode: 'pomodoro', pomodorosCompleted: 0, history: {}, sessionEndAt: 1_000 });
+
+      await useTimeStore.getState().syncWithWallClock(1_000 + 9 * 60 * 1000);
+
+      const state = useTimeStore.getState();
+      expect(state.overflowStartedAt ?? null).toBeNull();
+      expect(state.mode).toBe('short');
+      expect(state.isRunning).toBe(false);
+      expect(state.pomodorosCompleted).toBe(1);
+    });
+
+    it('still catches up normally within one cycle', async () => {
+      autoStartAll();
+      useTimeStore.setState({ isRunning: true, mode: 'pomodoro', pomodorosCompleted: 0, history: {}, sessionEndAt: 1_000 });
+
+      // 7 minutes overdue (< 8 minute cycle): keeps auto-advancing.
+      await useTimeStore.getState().syncWithWallClock(1_000 + 7 * 60 * 1000);
+
+      const state = useTimeStore.getState();
+      expect(state.isRunning).toBe(true);
+      expect(state.pomodorosCompleted).toBe(4);
+    });
+  });
+
   describe('duration change policy', () => {
     const previous = { pomodoro: 25, short: 5, long: 15 };
 

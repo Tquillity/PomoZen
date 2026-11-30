@@ -19,7 +19,7 @@ import { events } from '../services/event.service';
 import { useSettingsStore } from './useSettingsStore';
 import { useTaskStore } from './useTaskStore';
 import { getDuration } from '../utils/timerDefaults';
-import { getScheduledBreakMode } from '../utils/timerSchedule';
+import { getPomodorosPerCycle, getScheduledBreakMode } from '../utils/timerSchedule';
 import { flowCountsAsPomodoro, getFlowBreakMinutes, secondsSince } from '../utils/focusModes';
 import { TimeStoreSchema } from '../utils/persistSchemas';
 import { createValidatedJSONStorage, isRecord, validatePersisted } from '../utils/persistence';
@@ -37,6 +37,24 @@ export const OVERFLOW_CAP_MS = 2 * 60 * 60 * 1000;
 
 /** Upper bound for sessions completed in one catch-up pass. */
 const MAX_CATCH_UP_SESSIONS = 100;
+
+// --- sleep cap ---
+/**
+ * Length of one full Pomodoro cycle in ms (N pomodoros, N-1 short breaks and
+ * a long break). A catch-up that is overdue by more than this means the
+ * machine slept or the user was away: only the session that was running is
+ * completed, and the timer waits, paused, at the next mode.
+ */
+export const fullCycleMs = (): number => {
+  const perCycle = getPomodorosPerCycle();
+  return (
+    (perCycle * getDuration('pomodoro') +
+      (perCycle - 1) * getDuration('short') +
+      getDuration('long')) *
+    1000
+  );
+};
+// --- end sleep cap ---
 
 export const WORKER_ERROR_MESSAGE =
   'The timer engine stopped responding. Your session time is kept; press Retry to resume.';
@@ -312,6 +330,8 @@ export const useTimeStore = create<TimeState>()(
         // --- count-up hand-off (overflow / Flow) ---
         let countUpKind: 'overflow' | 'flow' | null = null;
         const completedSessions: Array<{ mode: TimerMode; endedAt: number; nextMode: TimerMode }> = [];
+        // --- sleep cap: away for more than a full cycle => stop after the first session ---
+        const awayTooLong = now - state.sessionEndAt > fullCycleMs();
 
         while (endAt <= now && iterations < MAX_CATCH_UP_SESSIONS) {
           lastCompletedMode = mode;
@@ -327,7 +347,7 @@ export const useTimeStore = create<TimeState>()(
 
           // Overflow: the pomodoro is recorded now but keeps counting up
           // (mode unchanged) until the user presses Finish.
-          if (mode === 'pomodoro' && isOverflowEnabled()) {
+          if (mode === 'pomodoro' && isOverflowEnabled() && !awayTooLong) {
             // Logged on Finish instead, including the overflow time.
             completedSessions.pop();
             countUpKind = 'overflow';
@@ -337,7 +357,8 @@ export const useTimeStore = create<TimeState>()(
           if (!isFocusMode(mode)) breakReturnsToFlow = false;
           mode = next.mode;
 
-          if (!shouldAutoStartMode(mode)) {
+          // Sleep cap: away time is never counted as focus or breaks.
+          if (awayTooLong || !shouldAutoStartMode(mode)) {
             keepRunning = false;
             break;
           }
