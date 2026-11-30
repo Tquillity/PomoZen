@@ -28,6 +28,8 @@ export interface Preset {
     zenVolume: number;
     zenStrategy: 'always' | 'break_only';
     zenLayers?: ZenLayer[];
+    /** Added after the mixer; older presets keep the current interval. */
+    longBreakInterval?: number;
   }
 }
 
@@ -65,6 +67,8 @@ interface SettingsState {
   longBreakInterval: number;
   /** Ask "What will you do?" before a focus session. */
   intentionPromptEnabled: boolean;
+  /** Web only: a monthly "Back up your data" reminder card. */
+  backupReminderEnabled: boolean;
 
   updateDuration: (mode: TimedMode, minutes: number) => void;
   setDailyGoalPomodoros: (goal: number) => void;
@@ -90,6 +94,7 @@ interface SettingsState {
   completeOnboarding: () => void;
   setLongBreakInterval: (interval: number) => void;
   toggleIntentionPrompt: () => void;
+  toggleBackupReminder: () => void;
 
   addPreset: (name: string) => void;
   deletePreset: (id: string) => void;
@@ -186,6 +191,7 @@ type PersistedSettingsState = Pick<
   | 'onboarded'
   | 'longBreakInterval'
   | 'intentionPromptEnabled'
+  | 'backupReminderEnabled'
 >;
 
 /** Shape of settings written by older app versions (all fields optional). */
@@ -302,6 +308,7 @@ export const useSettingsStore = create<SettingsState>()(
       onboarded: false,
       longBreakInterval: DEFAULT_LONG_BREAK_INTERVAL,
       intentionPromptEnabled: true,
+      backupReminderEnabled: true,
 
       updateDuration: (mode, minutes) => set((state) => ({
         durations: { ...state.durations, [mode]: minutes }
@@ -362,11 +369,11 @@ export const useSettingsStore = create<SettingsState>()(
       setZenStrategy: (strategy) => set({ zenStrategy: strategy }),
 
       addPreset: (name) => {
-        const { durations, themeColors, zenTrack, zenVolume, zenStrategy, zenLayers } = get();
+        const { durations, themeColors, zenTrack, zenVolume, zenStrategy, zenLayers, longBreakInterval } = get();
         const newPreset: Preset = {
             id: crypto.randomUUID(),
             name,
-            data: { durations, themeColors, zenTrack, zenVolume, zenStrategy, zenLayers }
+            data: { durations, themeColors, zenTrack, zenVolume, zenStrategy, zenLayers, longBreakInterval }
         };
         set((state) => ({ presets: [...state.presets, newPreset] }));
       },
@@ -383,6 +390,9 @@ export const useSettingsStore = create<SettingsState>()(
                 durations: preset.data.durations,
                 themeColors: { ...DEFAULT_THEME_COLORS, ...preset.data.themeColors },
                 zenStrategy: preset.data.zenStrategy,
+                ...(preset.data.longBreakInterval !== undefined
+                  ? { longBreakInterval: clampInterval(preset.data.longBreakInterval) }
+                  : {}),
                 ...withPrimaryMirror(normalizeZenLayers(preset.data.zenLayers ?? [primary], primary)),
             });
         }
@@ -411,6 +421,9 @@ export const useSettingsStore = create<SettingsState>()(
       setLongBreakInterval: (interval) => set({ longBreakInterval: clampInterval(interval) }),
       toggleIntentionPrompt: () => set((state) => ({
         intentionPromptEnabled: !state.intentionPromptEnabled
+      })),
+      toggleBackupReminder: () => set((state) => ({
+        backupReminderEnabled: !state.backupReminderEnabled
       })),
       toggleNotifications: () => {
         const current = get().notificationsEnabled;
@@ -457,7 +470,8 @@ export const useSettingsStore = create<SettingsState>()(
         tickingEnabled: state.tickingEnabled,
         onboarded: state.onboarded,
         longBreakInterval: state.longBreakInterval,
-        intentionPromptEnabled: state.intentionPromptEnabled
+        intentionPromptEnabled: state.intentionPromptEnabled,
+        backupReminderEnabled: state.backupReminderEnabled
       }),
       migrate: (persistedState: unknown, version: number): PersistedSettingsState =>
         migrateSettingsState(persistedState, version),

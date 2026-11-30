@@ -80,6 +80,10 @@ export const getRemainingPomodoros = (tasks: Task[]): number =>
     0
   );
 
+/** Estimated pomodoros still to do for one task (0 when done or missing). */
+export const getTaskRemainingPomodoros = (task: Task | undefined): number =>
+  !task || task.completed ? 0 : Math.max(0, task.estPomodoros - task.actPomodoros);
+
 export interface FinishEstimateInput {
   /** Pomodoros left to do (see `getRemainingPomodoros`). */
   remainingPomodoros: number;
@@ -95,6 +99,13 @@ export interface FinishEstimateInput {
   timeLeft: number;
   /** Wall clock in ms. */
   now: number;
+  /** Flow only: seconds focused so far in the current Flow session. */
+  flowElapsedSeconds?: number;
+  /**
+   * Flow only: remaining estimate of the active task, or null without an
+   * active unfinished task.
+   */
+  activeTaskRemainingPomodoros?: number | null;
 }
 
 /**
@@ -104,6 +115,14 @@ export interface FinishEstimateInput {
  * the remaining pomodoros (with `timeLeft` seconds), a break is finished
  * before the next pomodoro starts. Breaks follow the long-break cycle; no
  * break is added after the last pomodoro. Returns null when nothing is left.
+ *
+ * Flow (a focus session that counts up) is work, not a break. Rule: the
+ * elapsed Flow time is spent on the active task, so it is subtracted from the
+ * active task's remaining estimate (remaining pomodoros × pomodoro length),
+ * never beyond it; without an active task it is subtracted from the whole
+ * plan. Whatever work is left starts right away, with no break before it,
+ * because the user is mid-Flow; later pomodoros get the usual breaks. When
+ * the elapsed time already covers the plan, the estimate is `now`.
  */
 export const estimateFinishTime = ({
   remainingPomodoros,
@@ -113,22 +132,39 @@ export const estimateFinishTime = ({
   mode,
   timeLeft,
   now,
+  flowElapsedSeconds = 0,
+  activeTaskRemainingPomodoros = null,
 }: FinishEstimateInput): number | null => {
   if (remainingPomodoros <= 0) return null;
 
   const interval = Math.max(1, longBreakInterval);
+  const pomodoroSeconds = durations.pomodoro * 60;
   let seconds = 0;
   let completed = pomodorosCompleted;
+  let remaining = remainingPomodoros;
+  /** Seconds of the first remaining pomodoro (the current session, if any). */
+  let firstSeconds = pomodoroSeconds;
 
-  if (mode !== 'pomodoro') {
+  if (mode === 'pomodoro') {
+    firstSeconds = Math.max(0, timeLeft);
+  } else if (mode === 'flow') {
+    const activeCap =
+      activeTaskRemainingPomodoros !== null && activeTaskRemainingPomodoros > 0
+        ? Math.min(activeTaskRemainingPomodoros, remainingPomodoros)
+        : remainingPomodoros;
+    const consumed = Math.min(Math.max(0, flowElapsedSeconds), activeCap * pomodoroSeconds);
+    const fullyDone = pomodoroSeconds > 0 ? Math.floor(consumed / pomodoroSeconds) : 0;
+    remaining -= fullyDone;
+    if (remaining <= 0) return now;
+    firstSeconds = pomodoroSeconds - (consumed - fullyDone * pomodoroSeconds);
+  } else {
     seconds += Math.max(0, timeLeft);
   }
 
-  for (let i = 0; i < remainingPomodoros; i += 1) {
-    const isCurrent = i === 0 && mode === 'pomodoro';
-    seconds += isCurrent ? Math.max(0, timeLeft) : durations.pomodoro * 60;
+  for (let i = 0; i < remaining; i += 1) {
+    seconds += i === 0 ? firstSeconds : pomodoroSeconds;
 
-    if (i < remainingPomodoros - 1) {
+    if (i < remaining - 1) {
       const breakMode = (completed + 1) % interval === 0 ? 'long' : 'short';
       seconds += durations[breakMode] * 60;
     }

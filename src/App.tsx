@@ -12,6 +12,7 @@ import { ZenPlayer } from './components/sound/ZenPlayer';
 import { VisualBell } from './components/common/VisualBell';
 import { ErrorBoundary } from './components/common/ErrorBoundary';
 import { SessionAnnouncer } from './components/common/SessionAnnouncer';
+import { DataSafetyNotices } from './components/common/DataSafetyNotices';
 import { SwitchModeModal } from './components/modals/SwitchModeModal';
 import { FocusExtras } from './components/focus/FocusExtras';
 import { ShortcutCheatSheet } from './components/modals/ShortcutCheatSheet';
@@ -167,6 +168,7 @@ function App() {
       <VisualBell />
       {UpdateBanner && <Suspense fallback={null}><UpdateBanner /></Suspense>}
       <SessionAnnouncer />
+      <DataSafetyNotices />
       <ReflectionPrompt />
       <ZenPlayer />
 

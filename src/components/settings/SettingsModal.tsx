@@ -10,6 +10,8 @@ import { Modal } from '../common/Modal';
 import { PlannerSettings } from './PlannerSettings';
 import { exportSettingsOnly, importSettingsOnly } from '../../services/storage.service';
 import { DesktopSettings } from './DesktopSettings';
+import { DesktopBackupSettings } from './DesktopBackupSettings';
+import { BackupReminderSetting } from './BackupReminderSetting';
 import { FocusSettings } from './FocusSettings';
 import { SoundMixer } from '../sound/SoundMixer';
 import { InsightsSettings } from './InsightsSettings';
@@ -394,10 +396,13 @@ export const SettingsModal = ({ isOpen, onClose }: SettingsModalProps) => {
         <InsightsSettings />
 
         {import.meta.env.MODE === 'desktop' && <DesktopSettings />}
+        {import.meta.env.MODE === 'desktop' && <DesktopBackupSettings />}
 
         {/* Presets & Data */}
         <div className="app-modal-section app-subsurface rounded-[24px] p-4 sm:p-5">
              <h3 className="app-modal-section-title">Presets & Data</h3>
+
+             {import.meta.env.MODE !== 'desktop' && <BackupReminderSetting />}
 
              {/* Add New Preset */}
              <div className="flex gap-2">
