@@ -2,8 +2,8 @@ import { useState } from 'react';
 import { useSettingsStore } from '../../store/useSettingsStore';
 import { useTimeStore } from '../../store/useTimeStore';
 import { getBreakCategoryInfo, getBreakIdea } from '../../utils/breakIdeas';
-import { BreakCategoryIcon } from './BreakCategoryIcon';
 import { BreakCategoryPicker } from './BreakCategoryPicker';
+import { BreakIdeaIcon } from './BreakIdeaIcon';
 import { GuidedBreathing } from './GuidedBreathing';
 
 interface BreakCoachCardProps {
@@ -57,7 +57,7 @@ const BreakCoachCard = ({ pomodorosCompleted, isLongBreak }: BreakCoachCardProps
           className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-white/15 text-white"
           title={ideaCategory.label}
         >
-          <BreakCategoryIcon category={idea.category} className="h-5 w-5" />
+          <BreakIdeaIcon idea={idea} className="h-5 w-5" />
         </span>
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
