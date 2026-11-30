@@ -14,6 +14,10 @@ import { ErrorBoundary } from './components/common/ErrorBoundary';
 import { SessionAnnouncer } from './components/common/SessionAnnouncer';
 import { SwitchModeModal } from './components/modals/SwitchModeModal';
 import { FocusExtras } from './components/focus/FocusExtras';
+import { ShortcutCheatSheet } from './components/modals/ShortcutCheatSheet';
+import { CommandPalette } from './components/common/CommandPalette';
+import { IntentionPrompt } from './components/timer/IntentionPrompt';
+import { ReflectionPrompt } from './components/stats/ReflectionPrompt';
 
 import { useTheme } from './hooks/useTheme';
 import { useTimerEffects } from './hooks/useTimerEffects';
@@ -29,13 +33,18 @@ import { setStorageQuotaErrorHandler } from './utils/storageWrapper';
 import { IS_DESKTOP } from './utils/platform';
 
 import type { TimerMode } from './types';
+import type { AppCommandHandlers } from './services/command.service';
 
 const SettingsModal = lazy(() => import('./components/settings/SettingsModal').then(module => ({ default: module.SettingsModal })));
 const StatsModal = lazy(() => import('./components/stats/StatsModal').then(module => ({ default: module.StatsModal })));
 const UpdateBanner = IS_DESKTOP
   ? lazy(() => import('./components/desktop/UpdateBanner').then(module => ({ default: module.UpdateBanner })))
   : null;
-const OnboardingModal = lazy(() => import('./components/modals/OnboardingModal').then(module => ({ default: module.OnboardingModal })));
+// First-run onboarding: desktop app only, so the web first visit (and SEO /
+// Lighthouse) is unaffected.
+const OnboardingModal = IS_DESKTOP
+  ? lazy(() => import('./components/modals/OnboardingModal').then(module => ({ default: module.OnboardingModal })))
+  : null;
 const ColorPsychologyModal = lazy(() => import('./components/modals/ColorPsychologyModal').then(module => ({ default: module.ColorPsychologyModal })));
 const PomodoroGuideModal = lazy(() => import('./components/modals/PomodoroGuideModal').then(module => ({ default: module.PomodoroGuideModal })));
 // SEO copy is below the fold and irrelevant to the desktop app.
@@ -47,7 +56,6 @@ function App() {
   useTheme();
   useTimerEffects();
   useDocumentTitle();
-  useKeyboardShortcuts();
   useFocusMode();
   useWallClockSync();
 
@@ -130,6 +138,15 @@ function App() {
     });
   };
 
+  useKeyboardShortcuts({ onDirtySwitch: handleDirtySwitch });
+
+  const commandHandlers: AppCommandHandlers = {
+    onDirtySwitch: handleDirtySwitch,
+    openSettings: () => setIsSettingsOpen(true),
+    openStats: () => setIsStatsOpen(true),
+    openGuide: () => setIsGuideOpen(true),
+  };
+
   const handleConfirmSwitch = () => {
     switchModeWithSkip(switchModalState.targetMode);
     setSwitchModalState(prev => ({ ...prev, isOpen: false }));
@@ -149,6 +166,7 @@ function App() {
       <VisualBell />
       {UpdateBanner && <Suspense fallback={null}><UpdateBanner /></Suspense>}
       <SessionAnnouncer />
+      <ReflectionPrompt />
       <ZenPlayer />
 
       <main className="flex-1 w-full overflow-y-auto custom-scrollbar z-10">
@@ -200,6 +218,8 @@ function App() {
           <div className="shrink-0">
             <TimerDisplay />
           </div>
+
+          <IntentionPrompt />
 
           <div className="shrink-0 w-full flex justify-center">
             <TimerControls />
@@ -253,6 +273,9 @@ function App() {
         onConfirm={handleConfirmSwitch}
       />
 
+      <CommandPalette handlers={commandHandlers} />
+      <ShortcutCheatSheet />
+
       <Suspense fallback={null}>
         <ErrorBoundary>
           <SettingsModal isOpen={isSettingsOpen} onClose={() => setIsSettingsOpen(false)} />
@@ -263,7 +286,7 @@ function App() {
         <ErrorBoundary>
           <ColorPsychologyModal isOpen={isColorPsychOpen} onClose={() => setIsColorPsychOpen(false)} />
         </ErrorBoundary>
-        {!onboarded && (
+        {OnboardingModal && !onboarded && (
           <ErrorBoundary>
             <OnboardingModal />
           </ErrorBoundary>

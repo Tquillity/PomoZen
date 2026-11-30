@@ -41,6 +41,30 @@
   --plant-leaf-soft: #e4f6dc;
   --plant-bloom: #fff3c4;
   --plant-bloom-center: #ffd36b;
+
+  /*
+   * Tag palette (fixed). Light tints so the swatches keep >= 3:1 non-text
+   * contrast against the dark translucent panels; tag names are always
+   * rendered in white text next to the swatch, never on it.
+   */
+  --tag-red: #fca5a5;
+  --tag-orange: #fdba74;
+  --tag-yellow: #fde047;
+  --tag-green: #86efac;
+  --tag-teal: #5eead4;
+  --tag-blue: #93c5fd;
+  --tag-purple: #c4b5fd;
+  --tag-pink: #f9a8d4;
+
+  /* Charts: heatmap intensity (0 = no focus) and bar fills. */
+  --chart-level-0: rgba(255, 255, 255, 0.08);
+  --chart-level-1: rgba(255, 255, 255, 0.3);
+  --chart-level-2: rgba(255, 255, 255, 0.5);
+  --chart-level-3: rgba(255, 255, 255, 0.75);
+  --chart-level-4: #ffffff;
+  --chart-bar: rgba(255, 255, 255, 0.85);
+  --chart-bar-muted: rgba(255, 255, 255, 0.35);
+  --chart-track: rgba(255, 255, 255, 0.08);
 }
 
 body {

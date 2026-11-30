@@ -7,10 +7,12 @@ import { getContrastRatio, getReadableForeground, isReadableWithWhiteText } from
 import type { TimedMode, TimerMode } from '../../types';
 import { TIMED_MODES, TIMER_MODES } from '../../types';
 import { Modal } from '../common/Modal';
+import { PlannerSettings } from './PlannerSettings';
 import { exportSettingsOnly, importSettingsOnly } from '../../services/storage.service';
 import { DesktopSettings } from './DesktopSettings';
 import { FocusSettings } from './FocusSettings';
 import { SoundMixer } from '../sound/SoundMixer';
+import { InsightsSettings } from './InsightsSettings';
 
 interface SettingsModalProps {
   isOpen: boolean;
@@ -222,6 +224,8 @@ export const SettingsModal = ({ isOpen, onClose }: SettingsModalProps) => {
             </div>
         </div>
 
+        <PlannerSettings />
+
         {/* Toggles */}
         <div className="app-modal-section app-subsurface rounded-[24px] p-4 sm:p-5">
           <h3 className="app-modal-section-title">Preferences</h3>
@@ -387,6 +391,7 @@ export const SettingsModal = ({ isOpen, onClose }: SettingsModalProps) => {
         </div>
 
         <FocusSettings />
+        <InsightsSettings />
 
         {import.meta.env.MODE === 'desktop' && <DesktopSettings />}
 

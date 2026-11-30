@@ -1,28 +1,14 @@
 import { test, expect } from '@playwright/test';
 
-// Skip the first-run onboarding dialog unless a test opts in.
-test.beforeEach(async ({ page }, testInfo) => {
-  if (testInfo.title.includes('onboarding')) return;
+// Onboarding is desktop-only; mark it done anyway so a web change can't block the specs.
+test.beforeEach(async ({ page }) => {
   await page.addInitScript(() => {
     if (!localStorage.getItem('pomo-settings-storage')) {
       localStorage.setItem(
         'pomo-settings-storage',
-        JSON.stringify({ state: { onboarded: true }, version: 7 })
+        JSON.stringify({ state: { onboarded: true }, version: 8 })
       );
     }
-  });
-});
-
-test.describe('First run', () => {
-  test('shows onboarding once and remembers dismissal', async ({ page }) => {
-    await page.goto('/');
-    const dialog = page.locator('[role="dialog"]').filter({ hasText: /Welcome to PomoZen/i });
-    await expect(dialog).toBeVisible();
-    await dialog.getByRole('button', { name: /Skip for now/i }).click();
-    await expect(dialog).toBeHidden();
-    await page.reload();
-    await expect(page.locator('[role="timer"]')).toBeVisible();
-    await expect(dialog).toBeHidden();
   });
 });
 

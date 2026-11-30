@@ -61,6 +61,10 @@ interface SettingsState {
   tickingEnabled: boolean;
   /** First-run onboarding finished or dismissed. */
   onboarded: boolean;
+  /** Pomodoros before a long break (2-8). */
+  longBreakInterval: number;
+  /** Ask "What will you do?" before a focus session. */
+  intentionPromptEnabled: boolean;
 
   updateDuration: (mode: TimedMode, minutes: number) => void;
   setDailyGoalPomodoros: (goal: number) => void;
@@ -84,6 +88,8 @@ interface SettingsState {
   toggleBreakCoaching: () => void;
   toggleTicking: () => void;
   completeOnboarding: () => void;
+  setLongBreakInterval: (interval: number) => void;
+  toggleIntentionPrompt: () => void;
 
   addPreset: (name: string) => void;
   deletePreset: (id: string) => void;
@@ -151,6 +157,10 @@ const withPrimaryMirror = (zenLayers: ZenLayer[]) => ({
   zenTrack: zenLayers[0].track,
   zenVolume: zenLayers[0].volume,
 });
+export const DEFAULT_LONG_BREAK_INTERVAL = 4;
+
+const clampInterval = (value: number) =>
+  Number.isFinite(value) ? Math.min(8, Math.max(2, Math.round(value))) : DEFAULT_LONG_BREAK_INTERVAL;
 
 export const SETTINGS_STORAGE_KEY = 'pomo-settings-storage';
 
@@ -174,6 +184,8 @@ type PersistedSettingsState = Pick<
   | 'breakCoachingEnabled'
   | 'tickingEnabled'
   | 'onboarded'
+  | 'longBreakInterval'
+  | 'intentionPromptEnabled'
 >;
 
 /** Shape of settings written by older app versions (all fields optional). */
@@ -226,7 +238,21 @@ export const migrateSettingsState = (
     };
   }
 
+  // v7 (planner): long-break interval and intention prompt.
+  // Each step only fills in missing fields, so data written by either
+  // branch that shipped a "v7" (planner or focus features) migrates correctly.
+  const fillPlannerFields = (state: LegacySettingsState): LegacySettingsState => ({
+    ...state,
+    longBreakInterval: state.longBreakInterval ?? DEFAULT_LONG_BREAK_INTERVAL,
+    intentionPromptEnabled: state.intentionPromptEnabled ?? true,
+  });
+
   if (version < 7) {
+    migratedState = fillPlannerFields(migratedState);
+  }
+
+  // v8 (focus features): sound mixer layers and onboarding.
+  if (version < 8) {
     // Sound mixer: the single track becomes the first layer.
     const track = ZEN_TRACKS.includes(migratedState.zenTrack as ZenTrack)
       ? (migratedState.zenTrack as ZenTrack)
@@ -238,10 +264,11 @@ export const migrateSettingsState = (
         ? migratedState.zenVolume
         : 0.5;
     migratedState = {
-      ...migratedState,
-      zenLayers: [{ track, volume }],
-      // Anyone with saved settings already knows the app: skip onboarding.
-      onboarded: true,
+      ...fillPlannerFields(migratedState),
+      zenLayers: migratedState.zenLayers ?? [{ track, volume }],
+      // Anyone with saved settings already knows the app: skip onboarding
+      // (a focus-features v7 user keeps their own answer).
+      onboarded: migratedState.onboarded ?? true,
     };
   }
 
@@ -273,6 +300,8 @@ export const useSettingsStore = create<SettingsState>()(
       breakCoachingEnabled: true,
       tickingEnabled: false,
       onboarded: false,
+      longBreakInterval: DEFAULT_LONG_BREAK_INTERVAL,
+      intentionPromptEnabled: true,
 
       updateDuration: (mode, minutes) => set((state) => ({
         durations: { ...state.durations, [mode]: minutes }
@@ -373,10 +402,16 @@ export const useSettingsStore = create<SettingsState>()(
               overflowEnabled: false,
               commitmentMode: false,
               breakCoachingEnabled: true,
-              tickingEnabled: false
+              tickingEnabled: false,
+              longBreakInterval: DEFAULT_LONG_BREAK_INTERVAL,
+              intentionPromptEnabled: true
           });
       },
       unlockAudio: () => set({ isAudioUnlocked: true }),
+      setLongBreakInterval: (interval) => set({ longBreakInterval: clampInterval(interval) }),
+      toggleIntentionPrompt: () => set((state) => ({
+        intentionPromptEnabled: !state.intentionPromptEnabled
+      })),
       toggleNotifications: () => {
         const current = get().notificationsEnabled;
         if (!('Notification' in window)) {
@@ -400,7 +435,7 @@ export const useSettingsStore = create<SettingsState>()(
     }),
     {
       name: SETTINGS_STORAGE_KEY,
-      version: 7,
+      version: 8,
       storage: createValidatedJSONStorage<PersistedSettingsState>(),
       partialize: (state): PersistedSettingsState => ({
         durations: state.durations,
@@ -420,7 +455,9 @@ export const useSettingsStore = create<SettingsState>()(
         commitmentMode: state.commitmentMode,
         breakCoachingEnabled: state.breakCoachingEnabled,
         tickingEnabled: state.tickingEnabled,
-        onboarded: state.onboarded
+        onboarded: state.onboarded,
+        longBreakInterval: state.longBreakInterval,
+        intentionPromptEnabled: state.intentionPromptEnabled
       }),
       migrate: (persistedState: unknown, version: number): PersistedSettingsState =>
         migrateSettingsState(persistedState, version),

@@ -6,6 +6,10 @@ import { events } from '../services/event.service';
 import { getWorker, terminateWorker } from '../services/worker.service';
 import { format } from 'date-fns';
 
+/** `timer:complete` emissions only (session-log events are emitted too). */
+const timerCompleteCalls = () =>
+  vi.mocked(events.emit).mock.calls.filter(([name]) => name === 'timer:complete');
+
 // Mock dependencies
 vi.mock('../services/worker.service', () => ({
   getWorker: vi.fn(),
@@ -257,6 +261,27 @@ describe('useTimeStore', () => {
       expect(state.pomodorosCompleted).toBe(4);
     });
 
+    it('uses the configured long-break interval when auto-advancing', () => {
+      (useSettingsStore.getState as ReturnType<typeof vi.fn>).mockReturnValue({
+        durations: { pomodoro: 25, short: 5, long: 15 },
+        autoStartBreaks: false,
+        autoStartPomodoros: false,
+        longBreakInterval: 2,
+      });
+      useTimeStore.setState({
+        ...ENDED_SESSION(),
+        timeLeft: 1,
+        mode: 'pomodoro',
+        pomodorosCompleted: 1
+      });
+
+      useTimeStore.getState().tick();
+
+      const state = useTimeStore.getState();
+      expect(state.mode).toBe('long');
+      expect(state.pomodorosCompleted).toBe(2);
+    });
+
     it('should switch back to pomodoro after break', () => {
       useTimeStore.setState({ ...ENDED_SESSION(), timeLeft: 1, mode: 'short' });
       const { tick } = useTimeStore.getState();
@@ -383,7 +408,7 @@ describe('useTimeStore', () => {
       useTimeStore.getState().tick(0);
 
       expect(useTimeStore.getState().timeLeft).toBe(paused);
-      expect(events.emit).not.toHaveBeenCalled();
+      expect(timerCompleteCalls()).toHaveLength(0);
     });
 
     it('ignores a stale tick after reset', () => {
@@ -396,7 +421,7 @@ describe('useTimeStore', () => {
       expect(state.mode).toBe('pomodoro');
       expect(state.timeLeft).toBe(1500);
       expect(state.history).toEqual({});
-      expect(events.emit).not.toHaveBeenCalledWith('timer:complete', expect.anything());
+      expect(timerCompleteCalls()).toHaveLength(0);
     });
 
     it('ignores a tick carrying the token of a previous session', async () => {
@@ -408,7 +433,7 @@ describe('useTimeStore', () => {
       useTimeStore.setState({ sessionEndAt: Date.now() - 1 });
 
       useTimeStore.getState().tick(oldToken);
-      expect(events.emit).not.toHaveBeenCalled();
+      expect(timerCompleteCalls()).toHaveLength(0);
 
       useTimeStore.getState().tick(useTimeStore.getState().sessionToken);
       expect(events.emit).toHaveBeenCalledWith('timer:complete', 'pomodoro');
@@ -465,7 +490,7 @@ describe('useTimeStore', () => {
       expect(state.history[today]?.pomodoro).toBe(1);
       expect(state.pomodorosCompleted).toBe(1);
       expect(updateActPomo).toHaveBeenCalledTimes(1);
-      expect(events.emit).toHaveBeenCalledTimes(1);
+      expect(timerCompleteCalls()).toHaveLength(1);
     });
   });
 
@@ -492,7 +517,7 @@ describe('useTimeStore', () => {
       expect(state.isRunning).toBe(true);
       expect(state.sessionEndAt).toBe(121_000);
       expect(state.timeLeft).toBe(31);
-      expect(events.emit).toHaveBeenCalledTimes(1);
+      expect(timerCompleteCalls()).toHaveLength(1);
       expect(events.emit).toHaveBeenCalledWith('timer:complete', 'short');
     });
 
@@ -502,7 +527,7 @@ describe('useTimeStore', () => {
       await useTimeStore.getState().syncWithWallClock(5_000);
 
       expect(useTimeStore.getState().isRunning).toBe(false);
-      expect(events.emit).toHaveBeenCalledTimes(1);
+      expect(timerCompleteCalls()).toHaveLength(1);
       expect(events.emit).toHaveBeenCalledWith('timer:complete', 'pomodoro');
       expect(mockWorker.reset).toHaveBeenCalled();
     });
@@ -621,6 +646,43 @@ describe('useTimeStore', () => {
       expect(() => useTimeStore.getState().pauseTimer()).not.toThrow();
       expect(useTimeStore.getState().isRunning).toBe(false);
       (getWorker as ReturnType<typeof vi.fn>).mockReset();
+    });
+  });
+  describe('session log events', () => {
+    it('emits one session:completed per caught-up session, with the next mode', async () => {
+      (useSettingsStore.getState as ReturnType<typeof vi.fn>).mockReturnValue({
+        durations: { pomodoro: 1, short: 1, long: 1 },
+        autoStartBreaks: true,
+        autoStartPomodoros: true,
+      });
+      useTimeStore.setState({ isRunning: true, mode: 'pomodoro', sessionEndAt: 1_000 });
+
+      await useTimeStore.getState().syncWithWallClock(90_000);
+
+      const completed = vi.mocked(events.emit).mock.calls.filter(([name]) => name === 'session:completed');
+      expect(completed.map(([, data]) => data)).toEqual([
+        { mode: 'pomodoro', endedAt: 1_000, nextMode: 'short', continues: true },
+        { mode: 'short', endedAt: 61_000, nextMode: 'pomodoro', continues: true },
+      ]);
+    });
+
+    it('marks the last completion as not continuing when the next session does not auto-start', async () => {
+      useTimeStore.setState({ isRunning: true, mode: 'pomodoro', sessionEndAt: 1_000 });
+      await useTimeStore.getState().syncWithWallClock(5_000);
+      expect(events.emit).toHaveBeenCalledWith('session:completed', {
+        mode: 'pomodoro', endedAt: 1_000, nextMode: 'short', continues: false,
+      });
+    });
+
+    it('emits session:started, session:paused and session:stopped', async () => {
+      await useTimeStore.getState().startTimer();
+      expect(events.emit).toHaveBeenCalledWith('session:started', expect.objectContaining({ mode: 'pomodoro' }));
+      useTimeStore.getState().pauseTimer();
+      expect(events.emit).toHaveBeenCalledWith('session:paused', expect.objectContaining({ at: expect.any(Number) }));
+      useTimeStore.getState().resetTimer();
+      expect(events.emit).toHaveBeenCalledWith('session:stopped', expect.objectContaining({ mode: 'pomodoro', outcome: 'abandoned' }));
+      useTimeStore.getState().switchModeWithSkip('short');
+      expect(events.emit).toHaveBeenCalledWith('session:stopped', expect.objectContaining({ mode: 'pomodoro', outcome: 'skipped' }));
     });
   });
 });

@@ -1,6 +1,11 @@
 import { useState, useMemo } from 'react';
 import { useTimeStore } from '../../store/useTimeStore';
 import { useSettingsStore } from '../../store/useSettingsStore';
+import { useDailyTotals } from '../../hooks/useInsights';
+import { sumTotals } from '../../utils/sessionInsights';
+import type { DayTotals } from '../../utils/sessionInsights';
+import { InsightsPanel } from './InsightsPanel';
+import { SessionLogPanel } from './SessionLogPanel';
 import { format, parseISO, startOfMonth, endOfMonth, eachMonthOfInterval, startOfWeek, endOfWeek, addWeeks, addMonths, addYears, eachDayOfInterval, startOfYear, endOfYear } from 'date-fns';
 import { cn } from '../../utils/cn';
 import { Modal } from '../common/Modal';
@@ -16,30 +21,37 @@ interface StatsModalProps {
 
 type ViewMetric = 'minutes' | 'count';
 type TimeRange = '7d' | 'all' | 'month' | 'year';
+type StatsTab = 'overview' | 'insights' | 'sessions';
+
+const STATS_TABS: Array<{ id: StatsTab; label: string }> = [
+  { id: 'overview', label: 'Overview' },
+  { id: 'insights', label: 'Insights' },
+  { id: 'sessions', label: 'Sessions' },
+];
+
+const EMPTY_DAY: DayTotals = { focusSec: 0, breakSec: 0, focusCount: 0, breakCount: 0, estimated: false };
 
 export const StatsModal = ({ isOpen, onClose }: StatsModalProps) => {
   const history = useTimeStore(state => state.history);
-  const durations = useSettingsStore(state => state.durations);
+  const dailyTotals = useDailyTotals();
   const dailyGoalPomodoros = useSettingsStore(state => state.dailyGoalPomodoros);
   const [metric, setMetric] = useState<ViewMetric>('minutes');
   const [range, setRange] = useState<TimeRange>('7d');
   const [offset, setOffset] = useState(0);
+  const [tab, setTab] = useState<StatsTab>('overview');
 
+  // Real (logged) seconds; days from before the session log are estimated
+  // from counts x current durations (see utils/sessionInsights).
   const totals = useMemo(() => {
-    const values = Object.values(history);
-    const pomoCount = values.reduce((acc, curr) => acc + (curr.pomodoro || 0), 0);
-    const shortCount = values.reduce((acc, curr) => acc + (curr.short || 0), 0);
-    const longCount = values.reduce((acc, curr) => acc + (curr.long || 0), 0);
-
-    const pomoMins = pomoCount * durations.pomodoro;
-    const breakMins = (shortCount * durations.short) + (longCount * durations.long);
+    const sum = sumTotals(dailyTotals);
     return {
-      pomoCount,
-      pomoMins,
-      breakMins,
-      totalSessions: pomoCount + shortCount + longCount
+      pomoCount: sum.focusCount,
+      pomoMins: Math.round(sum.focusSec / 60),
+      breakMins: Math.round(sum.breakSec / 60),
+      totalSessions: sum.focusCount + sum.breakCount,
+      hasEstimates: Object.values(dailyTotals).some((d) => d.estimated),
     };
-  }, [history, durations.pomodoro, durations.short, durations.long]);
+  }, [dailyTotals]);
 
   const goalSnapshot = useMemo(() => ({
     today: getDailyGoalProgress(history, dailyGoalPomodoros),
@@ -79,7 +91,7 @@ export const StatsModal = ({ isOpen, onClose }: StatsModalProps) => {
         return `${format(weekStart, 'MMM d')} - ${format(weekEnd, 'MMM d, yyyy')}`;
       }
       case 'all': {
-        const historyKeys = Object.keys(history).sort();
+        const historyKeys = Object.keys(dailyTotals).sort();
         if (historyKeys.length === 0) return 'No data';
         const firstDate = parseISO(historyKeys[0]);
         const lastDate = parseISO(historyKeys[historyKeys.length - 1]);
@@ -98,7 +110,7 @@ export const StatsModal = ({ isOpen, onClose }: StatsModalProps) => {
       default:
         return '';
     }
-  }, [range, baseDate, history]);
+  }, [range, baseDate, dailyTotals]);
 
   type DataPoint = {
     label: string;
@@ -110,25 +122,22 @@ export const StatsModal = ({ isOpen, onClose }: StatsModalProps) => {
   };
 
   const monthlyAgg = useMemo(() => {
-    const agg: Record<string, { pomodoro: number; short: number; long: number }> = {};
-    for (const [dayKey, stats] of Object.entries(history)) {
+    const agg: Record<string, DayTotals> = {};
+    for (const [dayKey, day] of Object.entries(dailyTotals)) {
       const monthKey = dayKey.slice(0, 7); // yyyy-MM
-      const existing = agg[monthKey] ?? { pomodoro: 0, short: 0, long: 0 };
-      existing.pomodoro += stats.pomodoro || 0;
-      existing.short += stats.short || 0;
-      existing.long += stats.long || 0;
+      const existing = agg[monthKey] ?? { ...EMPTY_DAY };
+      existing.focusSec += day.focusSec;
+      existing.breakSec += day.breakSec;
+      existing.focusCount += day.focusCount;
+      existing.breakCount += day.breakCount;
       agg[monthKey] = existing;
     }
     return agg;
-  }, [history]);
+  }, [dailyTotals]);
 
   const graphData = useMemo<DataPoint[]>(() => {
-    const workMinsPer = durations.pomodoro;
-    const shortMinsPer = durations.short;
-    const longMinsPer = durations.long;
-
-    const toWork = (p: number) => metric === 'minutes' ? p * workMinsPer : p;
-    const toRest = (s: number, l: number) => metric === 'minutes' ? (s * shortMinsPer) + (l * longMinsPer) : (s + l);
+    const toWork = (d: DayTotals) => metric === 'minutes' ? Math.round(d.focusSec / 60) : d.focusCount;
+    const toRest = (d: DayTotals) => metric === 'minutes' ? Math.round(d.breakSec / 60) : d.breakCount;
 
     if (range === '7d') {
       const weekStart = startOfWeek(baseDate, { weekStartsOn: 1 });
@@ -137,11 +146,11 @@ export const StatsModal = ({ isOpen, onClose }: StatsModalProps) => {
 
       return days.map(date => {
         const key = format(date, 'yyyy-MM-dd');
-        const stats = history[key] || { pomodoro: 0, short: 0, long: 0 };
+        const stats = dailyTotals[key] ?? EMPTY_DAY;
         const dayOfWeek = date.getDay();
         const isWeekend = dayOfWeek === 0 || dayOfWeek === 6;
-        const work = toWork(stats.pomodoro);
-        const rest = toRest(stats.short, stats.long);
+        const work = toWork(stats);
+        const rest = toRest(stats);
         return {
           label: format(date, 'EEE'),
           fullDate: format(date, 'MMM d, yyyy'),
@@ -160,11 +169,11 @@ export const StatsModal = ({ isOpen, onClose }: StatsModalProps) => {
 
       return days.map(date => {
         const key = format(date, 'yyyy-MM-dd');
-        const stats = history[key] || { pomodoro: 0, short: 0, long: 0 };
+        const stats = dailyTotals[key] ?? EMPTY_DAY;
         const dayOfWeek = date.getDay();
         const isWeekend = dayOfWeek === 0 || dayOfWeek === 6;
-        const work = toWork(stats.pomodoro);
-        const rest = toRest(stats.short, stats.long);
+        const work = toWork(stats);
+        const rest = toRest(stats);
         return {
           label: format(date, 'd'),
           fullDate: format(date, 'MMM d, yyyy'),
@@ -183,9 +192,9 @@ export const StatsModal = ({ isOpen, onClose }: StatsModalProps) => {
 
       return months.map((monthDate) => {
         const monthKey = format(monthDate, 'yyyy-MM');
-        const stats = monthlyAgg[monthKey] ?? { pomodoro: 0, short: 0, long: 0 };
-        const work = toWork(stats.pomodoro);
-        const rest = toRest(stats.short, stats.long);
+        const stats = monthlyAgg[monthKey] ?? EMPTY_DAY;
+        const work = toWork(stats);
+        const rest = toRest(stats);
         return {
           label: format(monthDate, 'MMM'),
           fullDate: format(monthDate, 'MMMM yyyy'),
@@ -196,16 +205,16 @@ export const StatsModal = ({ isOpen, onClose }: StatsModalProps) => {
       });
     }
 
-    const historyKeys = Object.keys(history).sort();
+    const historyKeys = Object.keys(dailyTotals).sort();
     if (historyKeys.length === 0) return [];
     const firstDate = parseISO(historyKeys[0]);
     const lastDate = parseISO(historyKeys[historyKeys.length - 1]);
     const months = eachMonthOfInterval({ start: startOfMonth(firstDate), end: endOfMonth(lastDate) });
     const data = months.map((monthDate) => {
       const monthKey = format(monthDate, 'yyyy-MM');
-      const stats = monthlyAgg[monthKey] ?? { pomodoro: 0, short: 0, long: 0 };
-      const work = toWork(stats.pomodoro);
-      const rest = toRest(stats.short, stats.long);
+      const stats = monthlyAgg[monthKey] ?? EMPTY_DAY;
+      const work = toWork(stats);
+      const rest = toRest(stats);
       return {
         label: format(monthDate, 'MMM'),
         fullDate: format(monthDate, 'MMMM yyyy'),
@@ -215,18 +224,13 @@ export const StatsModal = ({ isOpen, onClose }: StatsModalProps) => {
       };
     });
     return data.length > 24 ? data.slice(-24) : data;
-  }, [baseDate, durations.long, durations.pomodoro, durations.short, history, metric, monthlyAgg, range]);
+  }, [baseDate, dailyTotals, metric, monthlyAgg, range]);
 
   const maxVal = useMemo(() => {
-    if (graphData.length === 0) {
-      const maxPomosPerDay = 20;
-      const maxWork = maxPomosPerDay * durations.pomodoro;
-      const maxRest = maxPomosPerDay * Math.max(durations.short, durations.long);
-      return metric === 'minutes' ? (maxWork + maxRest) : maxPomosPerDay * 2;
-    }
+    if (graphData.length === 0) return 1;
     const dataMax = Math.max(...graphData.map(d => d.total));
-    return Math.max(1, Math.max(dataMax, dataMax * 0.1));
-  }, [graphData, durations.pomodoro, durations.short, durations.long, metric]);
+    return Math.max(1, dataMax);
+  }, [graphData]);
 
   const handlePrevious = () => {
     setOffset(prev => prev - 1);
@@ -244,6 +248,45 @@ export const StatsModal = ({ isOpen, onClose }: StatsModalProps) => {
   return (
     <Modal isOpen={isOpen} onClose={onClose} title="Your Progress">
       <div className="app-modal-stack text-white">
+        <div role="tablist" aria-label="Stats views" className="app-segmented grid grid-cols-3 gap-1">
+          {STATS_TABS.map((t, index) => (
+            <button
+              key={t.id}
+              id={`stats-tab-${t.id}`}
+              role="tab"
+              type="button"
+              aria-selected={tab === t.id}
+              aria-controls={`stats-panel-${t.id}`}
+              tabIndex={tab === t.id ? 0 : -1}
+              onClick={() => setTab(t.id)}
+              onKeyDown={(e) => {
+                if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft') return;
+                e.preventDefault();
+                const next = STATS_TABS[(index + (e.key === 'ArrowRight' ? 1 : STATS_TABS.length - 1)) % STATS_TABS.length];
+                setTab(next.id);
+                document.getElementById(`stats-tab-${next.id}`)?.focus();
+              }}
+              className={cn("px-3 py-1.5 text-xs font-semibold rounded transition-colors", tab === t.id ? "bg-white text-black" : "text-white/70 hover:text-white")}
+            >
+              {t.label}
+            </button>
+          ))}
+        </div>
+
+        {tab === 'insights' && (
+          <div role="tabpanel" id="stats-panel-insights" aria-labelledby="stats-tab-insights">
+            <InsightsPanel />
+          </div>
+        )}
+
+        {tab === 'sessions' && (
+          <div role="tabpanel" id="stats-panel-sessions" aria-labelledby="stats-tab-sessions">
+            <SessionLogPanel />
+          </div>
+        )}
+
+        {tab === 'overview' && (
+        <div role="tabpanel" id="stats-panel-overview" aria-labelledby="stats-tab-overview" className="app-modal-stack">
 
         {/* Totals Cards */}
         <div className="app-modal-section">
@@ -264,6 +307,11 @@ export const StatsModal = ({ isOpen, onClose }: StatsModalProps) => {
               <div className="app-metric-label">Break Mins</div>
             </div>
           </div>
+          {totals.hasEstimates && (
+            <p className="text-[11px] text-white/70">
+              Days before the session log started are estimated from session counts and your current durations.
+            </p>
+          )}
         </div>
 
         <div className="grid grid-cols-3 gap-2 sm:gap-3">
@@ -433,6 +481,8 @@ export const StatsModal = ({ isOpen, onClose }: StatsModalProps) => {
           </div>
         </div>
         </div>
+        </div>
+        )}
       </div>
     </Modal>
   );
