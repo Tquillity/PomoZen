@@ -14,5 +14,11 @@ export interface Task {
   completed: boolean;
   estPomodoros: number;
   actPomodoros: number; // Actual pomodoros spent
+  /** Day (`YYYY-MM-DD`) the task is planned for. Missing on legacy data = today. */
+  plannedFor?: string;
+  /** True when the task was unfinished on an earlier day and moved to today. */
+  carriedOver?: boolean;
+  /** Completed on an earlier day: hidden from the planner, kept for insights. */
+  archived?: boolean;
 }
 

@@ -13,6 +13,9 @@ import { VisualBell } from './components/common/VisualBell';
 import { ErrorBoundary } from './components/common/ErrorBoundary';
 import { SessionAnnouncer } from './components/common/SessionAnnouncer';
 import { SwitchModeModal } from './components/modals/SwitchModeModal';
+import { ShortcutCheatSheet } from './components/modals/ShortcutCheatSheet';
+import { CommandPalette } from './components/common/CommandPalette';
+import { IntentionPrompt } from './components/timer/IntentionPrompt';
 
 import { useTheme } from './hooks/useTheme';
 import { useTimerEffects } from './hooks/useTimerEffects';
@@ -28,6 +31,7 @@ import { setStorageQuotaErrorHandler } from './utils/storageWrapper';
 import { IS_DESKTOP } from './utils/platform';
 
 import type { TimerMode } from './types';
+import type { AppCommandHandlers } from './services/command.service';
 
 const SettingsModal = lazy(() => import('./components/settings/SettingsModal').then(module => ({ default: module.SettingsModal })));
 const StatsModal = lazy(() => import('./components/stats/StatsModal').then(module => ({ default: module.StatsModal })));
@@ -45,7 +49,6 @@ function App() {
   useTheme();
   useTimerEffects();
   useDocumentTitle();
-  useKeyboardShortcuts();
   useFocusMode();
   useWallClockSync();
 
@@ -127,6 +130,15 @@ function App() {
     });
   };
 
+  useKeyboardShortcuts({ onDirtySwitch: handleDirtySwitch });
+
+  const commandHandlers: AppCommandHandlers = {
+    onDirtySwitch: handleDirtySwitch,
+    openSettings: () => setIsSettingsOpen(true),
+    openStats: () => setIsStatsOpen(true),
+    openGuide: () => setIsGuideOpen(true),
+  };
+
   const handleConfirmSwitch = () => {
     switchModeWithSkip(switchModalState.targetMode);
     setSwitchModalState(prev => ({ ...prev, isOpen: false }));
@@ -198,6 +210,8 @@ function App() {
             <TimerDisplay />
           </div>
 
+          <IntentionPrompt />
+
           <div className="shrink-0 w-full flex justify-center">
             <TimerControls />
           </div>
@@ -247,6 +261,9 @@ function App() {
         onCancel={handleCancelSwitch}
         onConfirm={handleConfirmSwitch}
       />
+
+      <CommandPalette handlers={commandHandlers} />
+      <ShortcutCheatSheet />
 
       <Suspense fallback={null}>
         <ErrorBoundary>

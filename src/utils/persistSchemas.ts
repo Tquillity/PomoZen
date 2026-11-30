@@ -42,11 +42,21 @@ export const TaskSchema = z.object({
   completed: z.boolean(),
   estPomodoros: z.number().int().min(1).max(1000),
   actPomodoros: z.number().int().min(0).max(10_000_000),
+  plannedFor: HistoryDateKeySchema.optional(),
+  carriedOver: z.boolean().optional(),
+  archived: z.boolean().optional(),
 });
 
 export const TaskStoreSchema = z.object({
   tasks: z.array(TaskSchema).max(100_000),
   activeTaskId: z.string().nullable().optional(),
+});
+
+export const INTENTION_MAX_LENGTH = 140;
+
+export const IntentionStoreSchema = z.object({
+  draft: z.string().max(INTENTION_MAX_LENGTH).optional(),
+  currentIntention: z.string().max(INTENTION_MAX_LENGTH).nullable().optional(),
 });
 
 const DurationsSchema = z.object({
@@ -93,6 +103,8 @@ export const SettingsStoreSchema = z.object({
   notificationsEnabled: z.boolean().optional(),
   zenModeEnabled: z.boolean().optional(),
   presets: z.array(PresetSchema).max(500).optional(),
+  longBreakInterval: z.number().int().min(2).max(8).optional(),
+  intentionPromptEnabled: z.boolean().optional(),
 });
 
 export const BackupFileSchema = z.object({
