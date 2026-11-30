@@ -1,6 +1,6 @@
 [package]
 name = "pomozen"
-version = "1.4.0"
+version = "1.5.0"
 description = "PomoZen - privacy-first Pomodoro timer with ambient soundscapes"
 authors = ["Tquillity"]
 license = "MIT"
@@ -32,10 +32,20 @@ serde_json = "1"
 # expose click events on desktop).
 [target.'cfg(target_os = "linux")'.dependencies]
 notify-rust = "4"
+# Idle time from GNOME Mutter / KDE over the session bus (same zbus as notify-rust).
+zbus = { version = "6", default-features = false, features = ["default-rt"] }
+
+# Windows: toasts with action buttons and the idle timer (GetLastInputInfo).
+[target.'cfg(windows)'.dependencies]
+tauri-winrt-notification = "0.8"
+windows-sys = { version = "0.61", features = ["Win32_UI_Input_KeyboardAndMouse", "Win32_System_SystemInformation"] }
 
 [target.'cfg(not(any(target_os = "android", target_os = "ios")))'.dependencies]
 tauri-plugin-updater = "2"
 tauri-plugin-process = "2"
+# Release notes for "Updated to vX" (same HTTP/TLS stack as the updater).
+reqwest = { version = "0.13", default-features = false, features = ["json"] }
+rustls = { version = "0.23", default-features = false, features = ["ring"] }
 
 [profile.release]
 codegen-units = 1

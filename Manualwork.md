@@ -1,16 +1,64 @@
-# Manual work: release infrastructure
+# Manual work for Mikael
 
-Things only the repository owner can do by hand. Everything in the workflows is
-already wired up and switches on by itself once the secrets/variables below exist.
-Until then, releases keep working exactly as before (unsigned Windows build, no COPR).
+Everything here needs your own hands: accounts, payments, secrets or a real
+computer. All the code, workflows and config are already in the repo. Each
+item switches on by itself once you've done your part, and until then releases
+keep working as they do today.
 
-GitHub settings paths used below:
-- **Secrets:** repo → Settings → Secrets and variables → Actions → *Secrets* tab → New repository secret
+Paths used below:
+- **Secrets:** GitHub repo → Settings → Secrets and variables → Actions → *Secrets* tab → New repository secret
 - **Variables:** same page → *Variables* tab → New repository variable
+
+## Quick checklist
+
+- [ ] 0. Delete the empty `v1.2.0` release on GitHub (2 min)
+- [ ] 1. Test 1.5.0 on Windows and Fedora (20 min, list below)
+- [ ] 2. Windows code signing with Azure Artifact Signing (about $10/month, identity check takes days)
+- [ ] 3. Fedora COPR repository (free, 15 min)
+- [ ] 4. Flathub submission (free, a few hours plus review)
+- [ ] 5. Every release: add a CHANGELOG.md section
+- [ ] 6. Optional: Render cache headers for the website
 
 ---
 
-## 1. Windows code signing (Azure Artifact Signing, formerly "Trusted Signing")
+## 0. Delete the empty v1.2.0 release
+
+The first release build failed at signing and left an empty release.
+
+1. Open https://github.com/Tquillity/PomoZen/releases/tag/v1.2.0
+2. Click the trash icon (Delete), then confirm.
+3. Optional: also delete the tag. Go to https://github.com/Tquillity/PomoZen/tags, open `v1.2.0`, and delete it.
+
+---
+
+## 1. Test the desktop app on real machines
+
+None of the native features could be run in a real window during development
+(the build machine has no screen). Please try these and report anything odd in
+the project thread, so the fix arrives as an update.
+
+**Windows**
+- [ ] The app updates itself from 1.4.0 to 1.5.0. The banner shows "What's new", and after the restart you see "Updated to v1.5.0".
+- [ ] Tray menu: "Check for updates" says you're up to date.
+- [ ] Closing the window hides it to the tray. The tray tooltip shows the countdown and your intention.
+- [ ] Ctrl+Alt+P starts and pauses from any app, and Ctrl+Alt+O shows the window.
+- [ ] The mini timer (from the tray) stays on top and shows Flow as "12:34 · Flow".
+- [ ] At the end of a session, the notification has buttons (Start break / +5 min / Skip), and they work while PomoZen is running.
+- [ ] Settings → Desktop: idle auto-pause pauses after N minutes without input.
+- [ ] The taskbar shows progress and a coloured mode dot.
+- [ ] Data survives a wiped WebView. Quit PomoZen, delete `%LOCALAPPDATA%\online.pomozen.desktop\EBWebView`, then start the app again: your tasks and history should come back.
+- [ ] `%APPDATA%\online.pomozen.desktop\data\backups` gets a daily backup file. "Restore from backup…" in Settings works.
+
+**Fedora (GNOME)**
+- [ ] Install the rpm from the release page. The tray icon needs the AppIndicator extension: `sudo dnf install gnome-shell-extension-appindicator`, then log out and back in.
+- [ ] Ambient sounds play.
+- [ ] Notification buttons work.
+- [ ] Settings → Desktop → Do Not Disturb hides other apps' banners during focus and brings them back afterwards.
+- [ ] Global shortcuts usually don't work on Wayland. Bind a GNOME custom shortcut (Settings → Keyboard → Custom Shortcuts) to the command `pomozen --toggle`.
+
+---
+
+## 2. Windows code signing (Azure Artifact Signing, formerly "Trusted Signing")
 
 Removes the SmartScreen "Windows protected your PC" warning.
 
@@ -85,7 +133,7 @@ installers show your verified name and the warning disappears much sooner.
 
 ---
 
-## 2. Fedora COPR (dnf repository with automatic `dnf upgrade` updates)
+## 3. Fedora COPR (dnf repository with automatic `dnf upgrade` updates)
 
 **Cost:** free.
 
@@ -117,7 +165,7 @@ installers show your verified name and the warning disappears much sooner.
 
 ---
 
-## 3. Flathub
+## 4. Flathub
 
 **Cost:** free. Review usually takes from a few days to a few weeks.
 
@@ -183,7 +231,7 @@ Known limits inside Flatpak (fine for a first submission, worth knowing):
 
 ---
 
-## 4. Release notes (every release)
+## 5. Release notes (every release)
 
 Add a `## [x.y.z] - YYYY-MM-DD` section to `CHANGELOG.md` before running the Desktop
 Release workflow (rename `## [1.5.0] - Unreleased` and set the date). The workflow
@@ -192,7 +240,7 @@ notes shown in the app's update banner.
 
 ---
 
-## 5. Render (website hosting)
+## 6. Render (website hosting)
 
 Optional, improves repeat-visit speed (Lighthouse already passes without it):
 
@@ -205,3 +253,15 @@ Optional, improves repeat-visit speed (Lighthouse already passes without it):
      `Content-Security-Policy: frame-ancestors 'self'` (the `<meta>` CSP cannot set
      `frame-ancestors`).
 2. Nothing else is needed: Render compresses (Brotli/gzip) static files automatically.
+
+---
+
+## Product decisions you can reverse
+
+I made these choices on your behalf. Say the word to change any of them.
+- A Flow session at least one pomodoro long counts as 1 pomodoro.
+- Overflow (counting past 00:00) is capped at 2 hours.
+- First-run onboarding only shows in the desktop app, not on the website.
+- The default focus and short-break colours are darker so they meet WCAG AA contrast. Colours you customised were left alone.
+- After a long sleep, the timer stops at the next mode instead of counting the time away as focus.
+- The intention prompt and the reflection card are on by default.

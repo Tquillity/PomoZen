@@ -8,7 +8,7 @@ workflow copies the section for each version into the GitHub release and into
 the update notes the app shows before it installs an update, so every release
 needs a section here.
 
-## [1.5.0] - Unreleased
+## [1.5.0] - 2026-11-30
 
 ### Added
 - A "Check for updates" item in the tray menu, and a badge on the tray icon when
@@ -18,11 +18,16 @@ needs a section here.
 - Action buttons on notifications, so you can act on them without opening the
   window.
 - The timer can pause by itself when you step away from your computer.
-- Notifications respect GNOME's Do Not Disturb setting.
+- Optional Do Not Disturb during focus on GNOME (Fedora): other apps' notification
+  banners are hidden while you focus and come back afterwards.
 - A limit on how much time is counted when your computer sleeps during a
   session, so a closed laptop does not add hours of "focus".
-- Daily automatic backups of your tasks, settings and statistics.
-- Fedora users can install PomoZen from a COPR repository and get updates with
+- Daily automatic backups of your tasks, settings and statistics, with
+  "Restore from backup" in Settings.
+- The version number and a "Check for updates" button in Settings, and a short
+  "Updated to" note after an update.
+- A small dot on the Windows taskbar icon showing the current mode.
+- Packaging for a Fedora COPR repository, so Fedora users can soon get updates with
   `dnf upgrade`.
 - Groundwork for a Flathub release.
 - Release notes like these are shown in the app before an update installs.

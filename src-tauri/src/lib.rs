@@ -1,8 +1,12 @@
 mod actions;
 mod commands;
 mod datastore;
+mod dnd;
+mod icons;
+mod idle;
 mod notify;
 mod power;
+mod release_notes;
 mod shortcuts;
 mod state;
 mod timer;
@@ -60,6 +64,8 @@ pub fn run() {
 
             shortcuts::register(&handle);
             power::watch_resume(&handle);
+            idle::watch(&handle);
+            dnd::restore_leftover(&handle);
             windows::schedule_show_fallback(&handle);
             Ok(())
         })
@@ -91,6 +97,12 @@ pub fn run() {
             actions::desktop_action,
             commands::get_desktop_settings,
             commands::set_close_to_tray,
+            commands::set_idle_pause,
+            commands::set_focus_dnd,
+            notify::show_notification,
+            release_notes::fetch_release_notes,
+            tray::set_update_available,
+            tray::announce_update,
             commands::set_autostart,
             commands::open_external,
             commands::save_text_file,
@@ -102,6 +114,12 @@ pub fn run() {
             datastore::backup_read,
             datastore::open_backups_folder,
         ])
-        .run(tauri::generate_context!())
-        .expect("error while running PomoZen");
+        .build(tauri::generate_context!())
+        .expect("error while building PomoZen")
+        .run(|app, event| {
+            // Put the notification banner setting back however we exit.
+            if let tauri::RunEvent::Exit = event {
+                dnd::restore(app);
+            }
+        });
 }

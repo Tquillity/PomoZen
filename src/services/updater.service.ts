@@ -1,6 +1,10 @@
 import type { Update } from '@tauri-apps/plugin-updater';
 
 import { useUpdateStore } from '../store/useUpdateStore';
+import type { UpdateCheckOutcome } from '../store/useUpdateStore';
+
+/** What a check did: its outcome, or why it did not run. */
+export type CheckResult = UpdateCheckOutcome | 'busy' | 'unsupported';
 
 const FIRST_CHECK_DELAY_MS = 5_000;
 const CHECK_INTERVAL_MS = 6 * 60 * 60 * 1000;
@@ -17,10 +21,12 @@ export const isDesktopApp = (): boolean =>
  * Asks GitHub Releases whether a newer signed build exists. This is the only
  * network request the desktop app makes, and it sends no user data.
  */
-export async function checkForUpdates(): Promise<void> {
-  if (!isDesktopApp()) return;
+export async function checkForUpdates(): Promise<CheckResult> {
+  if (!isDesktopApp()) return 'unsupported';
   const store = useUpdateStore.getState();
-  if (store.status === 'downloading' || store.status === 'ready') return;
+  if (store.status === 'downloading' || store.status === 'ready' || store.status === 'checking') {
+    return 'busy';
+  }
 
   store.setState({ status: 'checking', error: null });
   try {
@@ -33,19 +39,32 @@ export async function checkForUpdates(): Promise<void> {
         version: update.version,
         notes: update.body ?? null,
         dismissed: false,
+        lastOutcome: 'available',
+        lastCheckedAt: Date.now(),
       });
-    } else {
-      store.setState({ status: 'idle' });
+      return 'available';
     }
+    pendingUpdate = null;
+    store.setState({ status: 'idle', version: null, notes: null, lastOutcome: 'up-to-date', lastCheckedAt: Date.now() });
+    return 'up-to-date';
   } catch (err) {
     // Offline or GitHub unreachable: stay quiet, try again later.
-    store.setState({ status: 'idle', error: err instanceof Error ? err.message : String(err) });
+    store.setState({
+      status: pendingUpdate ? 'available' : 'idle',
+      error: err instanceof Error ? err.message : String(err),
+      lastOutcome: 'error',
+      lastCheckedAt: Date.now(),
+    });
+    return 'error';
   }
 }
 
+/** An update was found and can be installed. */
+export const hasPendingUpdate = (): boolean => pendingUpdate !== null;
+
 export async function installUpdate(): Promise<void> {
   const store = useUpdateStore.getState();
-  if (!pendingUpdate) return;
+  if (!pendingUpdate || store.status === 'downloading' || store.status === 'ready') return;
 
   let total = 0;
   let downloaded = 0;

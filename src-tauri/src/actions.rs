@@ -32,6 +32,15 @@ pub fn run(app: &AppHandle, action: &str) {
                 let _ = mini.close();
             }
         }
+        // "Check for updates", or "Install update vX" once one was found.
+        "updates" => {
+            let event = if app.state::<DesktopState>().update_version().is_some() {
+                "tray://install-update"
+            } else {
+                "tray://check-updates"
+            };
+            let _ = app.emit_to(windows::MAIN, event, ());
+        }
         "quit" => quit(app),
         _ => {}
     }
