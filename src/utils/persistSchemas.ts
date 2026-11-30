@@ -263,5 +263,6 @@ const LayoutOffsetSchema = z.object({
 export const LayoutStoreSchema = z.object({
   locked: z.boolean().optional(),
   goalDocked: z.boolean().optional(),
-  offsets: z.record(z.enum(['header', 'left', 'center', 'right']), LayoutOffsetSchema).optional(),
+  // partialRecord: z.record with enum keys would require every block to have an offset.
+  offsets: z.partialRecord(z.enum(['header', 'left', 'center', 'right', 'breakIdea']), LayoutOffsetSchema).optional(),
 });

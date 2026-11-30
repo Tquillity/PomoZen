@@ -24,6 +24,23 @@ needs a section here.
 - Physiological sigh fills the circle in two steps; energizing breaths stay
   quick at any pace with a calm rest in between.
 - Length and pace choices work with the arrow keys like standard radio buttons.
+- The setup screen shows exactly the round lengths and total time that will
+  play, and the circle eases more naturally between breaths.
+- If something else takes over the audio mid-session (a call, another app),
+  the circle keeps going and the system voice reads the remaining cues.
+
+## [1.6.3] - 2026-11-30
+
+### Changed
+- On wide screens the break idea card is now its own movable block, separate
+  from the timer. By default it sits under the daily goal, or above the tasks
+  when the goal is docked under the timer. Like the other blocks, it snaps into
+  place, remembers where you put it, and follows the layout lock. It only
+  appears during breaks.
+
+### Fixed
+- Moved blocks now keep their positions after the app restarts. Before this
+  fix, the layout reset unless every block had been moved.
 
 ## [1.6.2] - 2026-11-30
 
