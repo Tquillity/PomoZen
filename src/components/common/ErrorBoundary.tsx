@@ -24,6 +24,7 @@ export class ErrorBoundary extends Component<Props, State> {
         ];
         keysToRemove.forEach((k) => localStorage.removeItem(k));
       } catch {
+        // Best effort: ignore unsupported APIs / storage errors.
       }
       window.location.reload();
     }

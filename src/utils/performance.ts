@@ -33,7 +33,9 @@ function getRating(name: string, value: number): 'good' | 'needs-improvement' | 
   return 'poor';
 }
 
-function reportMetric(_metric: WebVitalMetric) {
+function reportMetric(metric: WebVitalMetric) {
+  // Intentionally a no-op: metrics are not sent anywhere (privacy-first).
+  void metric;
 }
 
 /**
@@ -61,6 +63,7 @@ export function initWebVitals() {
       
       lcpObserver.observe({ entryTypes: ['largest-contentful-paint'] });
     } catch {
+      // Best effort: ignore unsupported APIs / storage errors.
     }
 
     try {
@@ -78,6 +81,7 @@ export function initWebVitals() {
       
       fidObserver.observe({ entryTypes: ['first-input'] });
     } catch {
+      // Best effort: ignore unsupported APIs / storage errors.
     }
 
     try {
@@ -103,6 +107,7 @@ export function initWebVitals() {
       
       clsObserver.observe({ entryTypes: ['layout-shift'] });
     } catch {
+      // Best effort: ignore unsupported APIs / storage errors.
     }
 
     try {
@@ -121,6 +126,7 @@ export function initWebVitals() {
       
       fcpObserver.observe({ entryTypes: ['paint'] });
     } catch {
+      // Best effort: ignore unsupported APIs / storage errors.
     }
   }
 
