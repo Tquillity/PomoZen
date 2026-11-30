@@ -1,6 +1,10 @@
 [package]
 name = "pomozen"
+<<<<<<< HEAD
 version = "1.3.0"
+=======
+version = "1.2.0"
+>>>>>>> db8ada8dc35d997a35d6347a788876aacc8b663b
 description = "PomoZen - privacy-first Pomodoro timer with ambient soundscapes"
 authors = ["Tquillity"]
 license = "MIT"
