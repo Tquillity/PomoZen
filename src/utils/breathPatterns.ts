@@ -424,6 +424,36 @@ export const buildBreathSchedule = (
   return { events, rounds, totalSeconds: at };
 };
 
+/** Pause after the intro clip before the first cue. */
+export const INTRO_GAP_SECONDS = 1.2;
+
+/** Rough length of text read by the system voice (no clip to measure). */
+const spokenSeconds = (text: string) => text.split(/\s+/).length / 2.2 + 1;
+
+/**
+ * The exact session that will play: the pace applied, every phase at least
+ * its clip plus a pause, and the intro long enough for its clip. Pass the clip
+ * lengths of the recorded voice, or `undefined` when the system voice (or no
+ * voice) is used. The setup screen and the player both use this.
+ */
+export const planSession = (
+  pattern: BreathPattern,
+  minutes: number,
+  pace: number,
+  clipSeconds: (clip: VoiceClip) => number | undefined
+): BreathSchedule & { paced: BreathPattern } => {
+  const intro = clipSeconds(pattern.intro);
+  const introSeconds =
+    intro !== undefined
+      ? Math.max(pattern.introSeconds, intro + INTRO_GAP_SECONDS)
+      : Math.max(pattern.introSeconds, spokenSeconds(VOICE_CLIP_TEXT[pattern.intro]));
+  const paced = withPace(pattern, pace, (clip) => {
+    const seconds = clipSeconds(clip);
+    return seconds !== undefined ? seconds + PHASE_GAP_SECONDS : MIN_PHASE_SECONDS;
+  });
+  return { ...buildBreathSchedule(paced, minutes, introSeconds), paced };
+};
+
 /** "1 min" / "5 min 20 s" for a length in seconds. */
 export const formatBreathLength = (seconds: number) => {
   const total = Math.round(seconds);

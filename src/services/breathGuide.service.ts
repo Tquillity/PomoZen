@@ -1,14 +1,12 @@
+import { BREATH_CLIP_DURATIONS } from '../utils/breathClipDurations';
 import { getBreathClipUrl, hasBreathClips } from '../utils/breathClips';
 import {
-  buildBreathSchedule,
   VOICE_CLIP_TEXT,
   clipsForPattern,
-  MIN_PHASE_SECONDS,
   ORB_EMPTY,
   ORB_FULL,
   orbScaleFor,
-  PHASE_GAP_SECONDS,
-  withPace,
+  planSession,
 } from '../utils/breathPatterns';
 import type { BreathEvent, BreathPattern, BreathSchedule, BreathVoice, VoiceClip } from '../utils/breathPatterns';
 import type { BreathBackground } from '../store/useSettingsStore';
@@ -38,7 +36,8 @@ export interface BreathSessionOptions {
   minutes: number;
   voice: BreathVoice | null;
   background: BreathBackground;
-  onEvent: (event: BreathEvent) => void;
+  /** `lateSeconds` is how far past its time the event was delivered (0 when on time). */
+  onEvent: (event: BreathEvent, lateSeconds: number) => void;
   onDone: () => void;
 }
 
@@ -50,8 +49,6 @@ export interface BreathSession {
 
 /** Seconds the outro is given before the session counts as finished. */
 const OUTRO_SECONDS = 5;
-/** Pause after the intro clip before the first cue. */
-const INTRO_GAP_SECONDS = 1.2;
 /** Small lead so the first cue isn't clipped while everything is scheduled. */
 const START_LEAD_SECONDS = 0.15;
 const VOICE_GAIN = 0.95;
@@ -83,6 +80,15 @@ const getContext = (): AudioContext | null => {
   } catch {
     return null;
   }
+};
+
+let activeSessions = 0;
+/** Lets the shared context sleep between sessions (after fades finish) so it doesn't hold the audio device. */
+const releaseContext = () => {
+  activeSessions = Math.max(0, activeSessions - 1);
+  setTimeout(() => {
+    if (activeSessions === 0 && sharedContext?.state === 'running') sharedContext.suspend().catch(() => {});
+  }, 600);
 };
 
 /** Seconds between scheduling a sound and hearing it. */
@@ -228,6 +234,10 @@ export const startBreathSession = (options: BreathSessionOptions): BreathSession
   // the session, so the browser's autoplay policy allows it.
   const needsContext = voice !== null || background === 'pad';
   const ctx = needsContext ? getContext() : null;
+  if (ctx) {
+    activeSessions += 1;
+    cleanups.push(releaseContext);
+  }
   if (ctx && ctx.state === 'suspended') ctx.resume().catch(() => {});
   // Ambient tracks start right away for the same reason.
   cleanups.push(startAmbient(background));
@@ -258,19 +268,16 @@ export const startBreathSession = (options: BreathSessionOptions): BreathSession
   };
 
   const run = (buffers: Map<VoiceClip, AudioBuffer> | null): BreathSchedule => {
-    const introClip = buffers?.get(pattern.intro);
-    const introSeconds = introClip
-      ? Math.max(pattern.introSeconds, introClip.duration + INTRO_GAP_SECONDS)
-      : pattern.introSeconds;
-    // Apply the pace, but never let a phase end before its clip (plus a pause) has played.
-    const paced = withPace(pattern, options.pace, (clip) => {
-      const buffer = buffers?.get(clip);
-      return buffer ? buffer.duration + PHASE_GAP_SECONDS : MIN_PHASE_SECONDS;
-    });
-    const schedule = buildBreathSchedule(paced, options.minutes, introSeconds);
+    // Same plan the setup screen previews: the bundled duration manifest,
+    // falling back to the decoded buffer, keeps every phase longer than its clip.
+    const manifest = voice ? BREATH_CLIP_DURATIONS[voice] : undefined;
+    const schedule = planSession(pattern, options.minutes, options.pace, (clip) =>
+      buffers ? (manifest?.[clip] ?? buffers.get(clip)?.duration) : undefined
+    );
     if (stopped) return schedule;
 
     const t0 = ctx ? ctx.currentTime + START_LEAD_SECONDS : 0;
+    let stopVoice = () => {};
     if (ctx && buffers) {
       const gain = ctx.createGain();
       gain.gain.value = VOICE_GAIN;
@@ -284,28 +291,45 @@ export const startBreathSession = (options: BreathSessionOptions): BreathSession
         source.start(t0 + event.at);
         return [source];
       });
-      cleanups.push(() =>
+      stopVoice = () =>
         sources.forEach((source) => {
           try {
             source.stop();
           } catch {
             // Not started yet or already stopped.
           }
-        })
-      );
+        });
+      cleanups.push(stopVoice);
     }
     if (ctx && ctx.state === 'running' && background === 'pad') cleanups.push(schedulePad(ctx, schedule, t0));
 
     // Visual cues follow the audio clock, shifted by the output latency
     // (large on Bluetooth headphones), so the circle moves when the voice is
     // actually heard. Without running audio they follow the system clock.
-    const audioClock = ctx !== null && ctx.state === 'running';
-    const latency = audioClock ? outputLatencySeconds(ctx) : 0;
-    const startedAt = performance.now() + (audioClock ? START_LEAD_SECONDS * 1000 : 0);
+    let audioClock = ctx !== null && ctx.state === 'running';
+    const latency = audioClock && ctx ? outputLatencySeconds(ctx) : 0;
+    let startedAt = performance.now() + (audioClock ? START_LEAD_SECONDS * 1000 : 0);
     const heardSeconds = () =>
-      audioClock ? ctx.currentTime - t0 - latency : (performance.now() - startedAt) / 1000;
+      audioClock && ctx ? ctx.currentTime - t0 - latency : (performance.now() - startedAt) / 1000;
 
-    const fireAt = (sessionSeconds: number, fn: () => void) => {
+    // If the browser suspends or interrupts audio mid-session (a phone call,
+    // another app taking the output), keep the circle going on the system
+    // clock and let the system voice read the remaining cues.
+    if (ctx && audioClock) {
+      const onStateChange = () => {
+        if (stopped || !audioClock || (ctx.state as AudioContextState) === 'running') return;
+        const heard = heardSeconds();
+        audioClock = false;
+        startedAt = performance.now() - heard * 1000;
+        stopVoice();
+        if (buffers) useSystemVoice = hasSpeech();
+        ctx.resume().catch(() => {});
+      };
+      ctx.addEventListener('statechange', onStateChange);
+      cleanups.push(() => ctx.removeEventListener('statechange', onStateChange));
+    }
+
+    const fireAt = (sessionSeconds: number, fn: (lateSeconds: number) => void) => {
       const check = () => {
         if (stopped) return;
         const remaining = sessionSeconds - heardSeconds();
@@ -314,14 +338,14 @@ export const startBreathSession = (options: BreathSessionOptions): BreathSession
           timeouts.push(setTimeout(check, Math.max(1, remaining * 1000)));
           return;
         }
-        fn();
+        fn(Math.max(0, -remaining));
       };
       check();
     };
 
     schedule.events.forEach((event) =>
-      fireAt(event.at, () => {
-        options.onEvent(event);
+      fireAt(event.at, (late) => {
+        options.onEvent(event, late);
         if (useSystemVoice && event.clip) speak(VOICE_CLIP_TEXT[event.clip]);
       })
     );

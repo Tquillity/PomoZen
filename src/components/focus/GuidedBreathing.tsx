@@ -5,16 +5,17 @@ import { guidedLabelClass, guidedSelectClass } from './guidedStyles';
 import { VoiceFields } from './VoiceFields';
 import { useBreathSession } from '../../hooks/useBreathSession';
 import { useSettingsStore } from '../../store/useSettingsStore';
+import { clipSecondsFor } from '../../utils/breathClips';
 import {
   BREATH_MINUTE_OPTIONS,
   BREATH_PACES,
   BREATH_PATTERNS,
-  buildBreathSchedule,
+  clipsForPattern,
   DEFAULT_BREATH_PACE,
   describeRound,
   formatBreathLength,
   getBreathPattern,
-  withPace,
+  planSession,
 } from '../../utils/breathPatterns';
 import type { BreathPatternId } from '../../utils/breathPatterns';
 
@@ -38,6 +39,7 @@ export const GuidedBreathing = ({ onClose }: GuidedBreathingProps) => {
       breathPattern: state.breathPattern,
       breathMinutes: state.breathMinutes,
       breathPace: state.breathPace,
+      voice: state.breathVoiceEnabled ? state.breathVoice : null,
       setBreathPace: state.setBreathPace,
       setBreathPattern: state.setBreathPattern,
       setBreathMinutes: state.setBreathMinutes,
@@ -46,8 +48,8 @@ export const GuidedBreathing = ({ onClose }: GuidedBreathingProps) => {
   const session = useBreathSession();
   const pace = s.breathPace[s.breathPattern] ?? DEFAULT_BREATH_PACE;
   const pattern = getBreathPattern(s.breathPattern);
-  const paced = withPace(pattern, pace);
-  const planned = buildBreathSchedule(paced, s.breathMinutes);
+  // The same plan the player builds, so the preview matches what plays.
+  const planned = planSession(pattern, s.breathMinutes, pace, clipSecondsFor(s.voice, clipsForPattern(pattern)));
 
   if (session.status === 'idle') {
     return (
@@ -92,7 +94,7 @@ export const GuidedBreathing = ({ onClose }: GuidedBreathingProps) => {
             value={pace}
             onChange={(next) => s.setBreathPace(s.breathPattern, next)}
           />
-          <p className="mt-1 text-xs text-white/70">One round: {describeRound(paced)}</p>
+          <p className="mt-1 text-xs text-white/70">One round: {describeRound(planned.paced)}</p>
         </div>
 
         <VoiceFields />

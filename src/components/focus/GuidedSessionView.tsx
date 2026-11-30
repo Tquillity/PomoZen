@@ -20,11 +20,14 @@ const buttonClass =
  * The running view of a guided session. The circle grows and shrinks over
  * each step; timed steps (holds, stretches, pauses) also get a ring that
  * empties over the step. Both start on the same event as the voice cue.
- * Under prefers-reduced-motion the circle and ring stay still.
+ * Under prefers-reduced-motion the circle changes size without animating
+ * and the ring is hidden.
  */
 export const GuidedSessionView = ({ session, description, showRounds, stopLabel, onClose }: GuidedSessionViewProps) => {
   const phase = session.event?.kind === 'phase' ? session.event.phase : undefined;
   const phaseSeconds = phase?.seconds ?? 1;
+  // If the cue arrived late (a busy main thread), catch up instead of lagging behind the voice.
+  const late = Math.min(session.lateSeconds, phaseSeconds * 0.9);
   const cue =
     session.status === 'preparing'
       ? 'Getting ready…'
@@ -54,16 +57,18 @@ export const GuidedSessionView = ({ session, description, showRounds, stopLabel,
               strokeLinecap="round"
               strokeDasharray={RING_LENGTH}
               className="guided-ring text-white/80 motion-reduce:hidden"
-              style={{ animationDuration: `${phaseSeconds}s` }}
+              style={{ animationDuration: `${phaseSeconds}s`, animationDelay: `${-late}s` }}
             />
           )}
         </svg>
         <div
-          className="h-28 w-28 rounded-full bg-white/25 ease-in-out motion-reduce:transition-none"
+          className="h-28 w-28 rounded-full bg-white/25 motion-reduce:transition-none"
           style={{
             transform: `scale(${session.orbScale})`,
             transitionProperty: 'transform',
-            transitionDuration: `${phaseSeconds}s`,
+            transitionDuration: `${phaseSeconds - late}s`,
+            // Fast start, gentle landing: the size tracks the breath without stalling at the ends.
+            transitionTimingFunction: 'cubic-bezier(0.25, 0.4, 0.4, 1)',
           }}
         />
         <span className="absolute px-3 text-center text-sm font-semibold text-white">{cue}</span>

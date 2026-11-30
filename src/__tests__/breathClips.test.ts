@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
+import { BREATH_CLIP_DURATIONS } from '../utils/breathClipDurations';
 import { mp3DurationSeconds } from '../utils/mp3Duration';
 import {
   BREATH_CLIPS,
@@ -80,5 +81,14 @@ describe('breathing voice clips', () => {
         });
       });
     });
+  });
+
+  it.each(BREATH_VOICES.map((v) => v.id))('has an up-to-date duration manifest (%s)', (voice) => {
+    // Regenerate with: npx tsx scripts/gen-breath-clip-durations.ts
+    const manifest = BREATH_CLIP_DURATIONS[voice] ?? {};
+    expect(Object.keys(manifest).sort()).toEqual(filesFor(voice).sort());
+    filesFor(voice).forEach((clip) =>
+      expect(manifest[clip as keyof typeof manifest], `${voice}/${clip}`).toBeCloseTo(durationOf(voice, clip), 2)
+    );
   });
 });

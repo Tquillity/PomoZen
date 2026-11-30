@@ -1,12 +1,13 @@
 import { useBreathSession } from '../../hooks/useBreathSession';
 import { useSettingsStore } from '../../store/useSettingsStore';
+import { clipSecondsFor } from '../../utils/breathClips';
 import {
   BREATH_PACES,
-  buildBreathSchedule,
+  clipsForPattern,
   DEFAULT_BREATH_PACE,
   formatBreathLength,
   routineAsPattern,
-  withPace,
+  planSession,
 } from '../../utils/breathPatterns';
 import type { GuidedRoutine } from '../../utils/guidedRoutines';
 import { SegmentedRadioGroup } from '../common/SegmentedRadioGroup';
@@ -23,8 +24,9 @@ interface GuidedRoutinePlayerProps {
 export const GuidedRoutinePlayer = ({ routine, onClose }: GuidedRoutinePlayerProps) => {
   const pace = useSettingsStore((state) => state.routinePace[routine.id] ?? DEFAULT_BREATH_PACE);
   const setRoutinePace = useSettingsStore((state) => state.setRoutinePace);
+  const voice = useSettingsStore((state) => (state.breathVoiceEnabled ? state.breathVoice : null));
   const pattern = routineAsPattern(routine);
-  const planned = buildBreathSchedule(withPace(pattern, pace), 1);
+  const planned = planSession(pattern, 1, pace, clipSecondsFor(voice, clipsForPattern(pattern)));
   const session = useBreathSession(() => ({
     pattern,
     minutes: 1,

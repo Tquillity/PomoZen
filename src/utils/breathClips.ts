@@ -1,3 +1,4 @@
+import { BREATH_CLIP_DURATIONS } from './breathClipDurations';
 import { VOICE_CLIPS } from './breathPatterns';
 import type { BreathVoice, VoiceClip } from './breathPatterns';
 
@@ -28,3 +29,13 @@ export const getBreathClipUrl = (voice: BreathVoice, clip: VoiceClip): string | 
 /** True when every clip is bundled for this voice. */
 export const hasBreathClips = (voice: BreathVoice, clips: readonly VoiceClip[]) =>
   clips.every((clip) => getBreathClipUrl(voice, clip) !== undefined);
+
+/**
+ * Clip lengths for planning a session with this voice, or a lookup that
+ * returns undefined when the system voice will be used instead.
+ */
+export const clipSecondsFor = (voice: BreathVoice | null, clips: readonly VoiceClip[]) => {
+  const durations = voice ? BREATH_CLIP_DURATIONS[voice] : undefined;
+  const recorded = voice !== null && hasBreathClips(voice, clips) && durations !== undefined;
+  return (clip: VoiceClip): number | undefined => (recorded ? durations[clip] : undefined);
+};
