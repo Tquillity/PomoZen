@@ -1,0 +1,82 @@
+# Flatpak manifest for PomoZen (for submission to Flathub).
+#
+# Flathub requires open-source apps to be built entirely from source, offline,
+# so this builds the Tauri app from the tagged git source. Network access is not
+# available during the build: npm and cargo dependencies come from the generated
+# source lists next to this file (node-sources.json, cargo-sources.json,
+# package-lock.json). Regenerate them for every release with
+# ./generate-sources.sh <tag>  (see packaging/flatpak/README.md).
+#
+# The in-app updater does not apply inside Flatpak; Flathub ships updates.
+#
+# NOT YET VERIFIED with flatpak-builder (not available where this was written).
+# Open point: Tauri's .deb/.rpm also ship a small GStreamer plugin
+# (lib/PomoZen/gstreamer-1.0/libgsttauriasset.so, from
+# github.com/tauri-apps/tauri-gstreamer-plugin) that lets WebKitGTK play the
+# bundled sounds. If sounds are silent in the Flatpak test build, add a module
+# that builds that plugin from source and installs it to
+# /app/lib/PomoZen/gstreamer-1.0/.
+id: online.pomozen.desktop
+runtime: org.gnome.Platform
+runtime-version: '51'
+sdk: org.gnome.Sdk
+sdk-extensions:
+  - org.freedesktop.Sdk.Extension.rust-stable
+  - org.freedesktop.Sdk.Extension.node22
+command: pomozen
+
+finish-args:
+  # Display
+  - --socket=wayland
+  - --socket=fallback-x11
+  - --share=ipc
+  - --device=dri
+  # Alarm, click and ambient sounds
+  - --socket=pulseaudio
+  # Tray icon (StatusNotifierItem / AppIndicator)
+  - --talk-name=org.kde.StatusNotifierWatcher
+  # Desktop notifications (also reachable through the notification portal)
+  - --talk-name=org.freedesktop.Notifications
+
+build-options:
+  append-path: /usr/lib/sdk/rust-stable/bin:/usr/lib/sdk/node22/bin
+  env:
+    CARGO_HOME: /run/build/pomozen/cargo
+    CARGO_NET_OFFLINE: 'true'
+    npm_config_cache: /run/build/pomozen/flatpak-node/npm-cache
+    npm_config_offline: 'true'
+    XDG_CACHE_HOME: /run/build/pomozen/flatpak-node/cache
+
+modules:
+  - name: pomozen
+    buildsystem: simple
+    sources:
+      - type: git
+        url: https://github.com/Tquillity/PomoZen.git
+        tag: v1.4.0
+        commit: c5aa947810fa8b7ba19dc9be3aa65d83ede0734e
+      # npm lockfile generated from the repo's pnpm-lock.yaml (Flathub tooling
+      # cannot read pnpm lockfiles), plus the matching offline sources.
+      - type: file
+        path: package-lock.json
+      - node-sources.json
+      - cargo-sources.json
+      - type: file
+        path: online.pomozen.desktop.desktop
+      - type: file
+        path: online.pomozen.desktop.metainfo.xml
+    build-commands:
+      # Frontend (desktop build: no analytics, no service worker).
+      - npm ci --offline --ignore-scripts
+      - npm run build:desktop
+      # Rust app. tauri/custom-protocol makes it serve the embedded frontend
+      # instead of the dev server (what `tauri build` normally adds).
+      - cargo --offline build --release --features tauri/custom-protocol --manifest-path src-tauri/Cargo.toml
+      - install -Dm755 src-tauri/target/release/pomozen /app/bin/pomozen
+      - install -Dm644 online.pomozen.desktop.desktop /app/share/applications/online.pomozen.desktop.desktop
+      - install -Dm644 online.pomozen.desktop.metainfo.xml /app/share/metainfo/online.pomozen.desktop.metainfo.xml
+      - install -Dm644 src-tauri/icons/32x32.png /app/share/icons/hicolor/32x32/apps/online.pomozen.desktop.png
+      - install -Dm644 src-tauri/icons/64x64.png /app/share/icons/hicolor/64x64/apps/online.pomozen.desktop.png
+      - install -Dm644 src-tauri/icons/128x128.png /app/share/icons/hicolor/128x128/apps/online.pomozen.desktop.png
+      - install -Dm644 src-tauri/icons/128x128@2x.png /app/share/icons/hicolor/256x256/apps/online.pomozen.desktop.png
+      - install -Dm644 src-tauri/icons/icon.png /app/share/icons/hicolor/512x512/apps/online.pomozen.desktop.png

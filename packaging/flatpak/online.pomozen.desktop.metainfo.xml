@@ -1,0 +1,85 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- AppStream metadata for PomoZen (Flathub, GNOME Software, KDE Discover). -->
+<component type="desktop-application">
+  <id>online.pomozen.desktop</id>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>MIT</project_license>
+
+  <name>PomoZen</name>
+  <summary>Focus with a privacy-first Pomodoro timer</summary>
+
+  <developer id="online.pomozen">
+    <name>Tquillity</name>
+  </developer>
+
+  <description>
+    <p>
+      PomoZen is a calm Pomodoro timer that helps you work in focused sessions
+      with short and long breaks. Everything stays on your computer: there is
+      no account, no tracking and no internet connection needed.
+    </p>
+    <p>Features:</p>
+    <ul>
+      <li>Pomodoro, short break and long break timers with custom durations</li>
+      <li>Task list with estimates and a finish-time forecast</li>
+      <li>Ambient soundscapes: rain, forest and white, brown or pink noise</li>
+      <li>Statistics, daily goals and a session log</li>
+      <li>Tray icon and desktop notifications that keep working when the window is closed</li>
+      <li>Keyboard shortcuts and a command palette</li>
+    </ul>
+  </description>
+
+  <launchable type="desktop-id">online.pomozen.desktop.desktop</launchable>
+
+  <url type="homepage">https://pomozen.online</url>
+  <url type="bugtracker">https://github.com/Tquillity/PomoZen/issues</url>
+  <url type="vcs-browser">https://github.com/Tquillity/PomoZen</url>
+
+  <categories>
+    <category>Office</category>
+  </categories>
+  <keywords>
+    <keyword>pomodoro</keyword>
+    <keyword>timer</keyword>
+    <keyword>focus</keyword>
+    <keyword>productivity</keyword>
+    <keyword>tomato</keyword>
+  </keywords>
+
+  <!-- Placeholders: add these screenshots to the repo (see MANUALWORK). -->
+  <screenshots>
+    <screenshot type="default">
+      <caption>The focus timer with the task list</caption>
+      <image>https://raw.githubusercontent.com/Tquillity/PomoZen/main/packaging/flatpak/screenshots/timer.png</image>
+    </screenshot>
+    <screenshot>
+      <caption>Statistics and daily goals</caption>
+      <image>https://raw.githubusercontent.com/Tquillity/PomoZen/main/packaging/flatpak/screenshots/stats.png</image>
+    </screenshot>
+  </screenshots>
+
+  <branding>
+    <color type="primary" scheme_preference="light">#f2b8b8</color>
+    <color type="primary" scheme_preference="dark">#a84b4b</color>
+  </branding>
+
+  <content_rating type="oars-1.1"/>
+
+  <supports>
+    <control>pointing</control>
+    <control>keyboard</control>
+  </supports>
+  <requires>
+    <display_length compare="ge">360</display_length>
+  </requires>
+
+  <releases>
+    <release version="1.4.0" date="2026-11-30">
+      <description>
+        <p>New focus, planning and insights features.</p>
+      </description>
+    </release>
+    <release version="1.3.0" date="2026-11-30"/>
+    <release version="1.2.0" date="2026-11-30"/>
+  </releases>
+</component>
