@@ -1,6 +1,7 @@
 import { useEffect } from 'react';
 import { useTimeStore } from '../store/useTimeStore';
 import { formatTime } from '../utils/timeUtils';
+import { formatCountUp, formatOverflow } from '../utils/focusModes';
 import { IS_DESKTOP } from '../utils/platform';
 import type { TimerMode } from '../types';
 
@@ -37,8 +38,12 @@ export const getDocumentTitle = (
 export const useDocumentTitle = () => {
   useEffect(() => {
     const apply = () => {
-      const { timeLeft, isRunning, mode } = useTimeStore.getState();
-      const next = getDocumentTitle(timeLeft, isRunning, mode);
+      const { timeLeft, isRunning, mode, overflowStartedAt, countUpSeconds } = useTimeStore.getState();
+      const base = getDocumentTitle(timeLeft, isRunning, mode);
+      // Count-up sessions (Flow, overflow) show their elapsed time instead.
+      const countUp =
+        typeof overflowStartedAt === 'number' ? formatOverflow(countUpSeconds) : mode === 'flow' ? formatCountUp(countUpSeconds) : null;
+      const next = isRunning && countUp !== null ? base.replace(formatTime(timeLeft), countUp) : base;
       if (document.title !== next) document.title = next;
     };
 
