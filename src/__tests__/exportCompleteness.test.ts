@@ -36,6 +36,12 @@ const custom = {
   breakCoachingEnabled: false,
   tickingEnabled: true,
   backupReminderEnabled: false,
+  breakIdeaCategory: 'calisthenics' as const,
+  breathMinutes: 4,
+  breathVoice: 'male' as const,
+  breathPattern: '478' as const,
+  breathBackground: 'forest' as const,
+  breathVoiceEnabled: false,
   zenLayers: [
     { track: 'forest' as const, volume: 0.3 },
     { track: 'brown_noise' as const, volume: 0.7 },
@@ -52,6 +58,12 @@ const defaults = {
   breakCoachingEnabled: true,
   tickingEnabled: false,
   backupReminderEnabled: true,
+  breakIdeaCategory: 'random' as const,
+  breathMinutes: 1,
+  breathVoice: 'female' as const,
+  breathPattern: 'box' as const,
+  breathBackground: 'pad' as const,
+  breathVoiceEnabled: true,
   zenLayers: [{ track: 'rain' as const, volume: 0.5 }],
   zenTrack: 'rain' as const,
   zenVolume: 0.5,
@@ -66,6 +78,12 @@ const expectCustomSettings = () => {
   expect(s.breakCoachingEnabled).toBe(false);
   expect(s.tickingEnabled).toBe(true);
   expect(s.backupReminderEnabled).toBe(false);
+  expect(s.breakIdeaCategory).toBe('calisthenics');
+  expect(s.breathMinutes).toBe(4);
+  expect(s.breathVoice).toBe('male');
+  expect(s.breathPattern).toBe('478');
+  expect(s.breathBackground).toBe('forest');
+  expect(s.breathVoiceEnabled).toBe(false);
   expect(s.zenLayers).toEqual(custom.zenLayers);
   expect(s.zenTrack).toBe('forest');
 };

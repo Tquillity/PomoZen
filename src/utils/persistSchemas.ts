@@ -93,6 +93,31 @@ export const ZenLayerSchema = z.object({
   volume: z.number().min(0).max(1),
 });
 export const ZenLayersSchema = z.array(ZenLayerSchema).max(MAX_ZEN_LAYERS);
+
+/** Break ideas and guided breathing (added in 1.6.0; optional for older files). */
+export const BreakCategorySchema = z.enum([
+  'random',
+  'calisthenics',
+  'mobility',
+  'breathwork',
+  'mindfulness',
+  'eyes',
+  'walk',
+  'refresh',
+  'chores',
+]);
+export const BreathPatternSchema = z.enum(['box', '478', 'sigh', 'coherent', 'exhale', 'energize', 'nostril', 'triangle', 'bee']);
+export const BreathVoiceSchema = z.enum(['female', 'male']);
+export const BreathBackgroundSchema = z.union([z.enum(['none', 'pad']), ZenTrackSchema]);
+
+const BreakIdeaSettingsShape = {
+  breakIdeaCategory: BreakCategorySchema.optional(),
+  breathMinutes: z.number().int().min(1).max(5).optional(),
+  breathVoiceEnabled: z.boolean().optional(),
+  breathVoice: BreathVoiceSchema.optional(),
+  breathPattern: BreathPatternSchema.optional(),
+  breathBackground: BreathBackgroundSchema.optional(),
+};
 const ZenStrategySchema = z.enum(['always', 'break_only']);
 
 export const PresetSchema = z.object({
@@ -128,6 +153,7 @@ export const SettingsStoreSchema = z.object({
   overflowEnabled: z.boolean().optional(),
   commitmentMode: z.boolean().optional(),
   breakCoachingEnabled: z.boolean().optional(),
+  ...BreakIdeaSettingsShape,
   tickingEnabled: z.boolean().optional(),
   onboarded: z.boolean().optional(),
   longBreakInterval: z.number().int().min(2).max(8).optional(),
@@ -215,6 +241,7 @@ export const SettingsFileSchema = z.object({
   overflowEnabled: z.boolean().optional(),
   commitmentMode: z.boolean().optional(),
   breakCoachingEnabled: z.boolean().optional(),
+  ...BreakIdeaSettingsShape,
   tickingEnabled: z.boolean().optional(),
   longBreakInterval: z.number().int().min(2).max(8).optional(),
   intentionPromptEnabled: z.boolean().optional(),

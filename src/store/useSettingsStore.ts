@@ -1,6 +1,15 @@
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 import type { TimedMode, TimerMode } from '../types';
+import { DEFAULT_BREAK_CATEGORY } from '../utils/breakIdeas';
+import type { BreakCategory } from '../utils/breakIdeas';
+import {
+  clampBreathMinutes,
+  DEFAULT_BREATH_MINUTES,
+  DEFAULT_BREATH_PATTERN,
+  DEFAULT_BREATH_VOICE,
+} from '../utils/breathPatterns';
+import type { BreathPatternId, BreathVoice } from '../utils/breathPatterns';
 import { DEFAULT_FLOW_COLOR } from '../utils/focusModes';
 import { MAX_ZEN_LAYERS, SettingsStoreSchema } from '../utils/persistSchemas';
 import { createValidatedJSONStorage, isRecord, validatePersisted } from '../utils/persistence';
@@ -9,6 +18,10 @@ import { createValidatedJSONStorage, isRecord, validatePersisted } from '../util
 export type ZenTrack = 'rain' | 'white_noise' | 'forest' | 'brown_noise' | 'pink_noise';
 
 export const ZEN_TRACKS: readonly ZenTrack[] = ['rain', 'forest', 'white_noise', 'brown_noise', 'pink_noise'];
+
+/** Sound under guided breathing. Keep in sync with `BreathBackgroundSchema`. */
+export type BreathBackground = 'none' | 'pad' | ZenTrack;
+export const DEFAULT_BREATH_BACKGROUND: BreathBackground = 'pad';
 
 /** One layer of the ambient sound mixer. */
 export interface ZenLayer {
@@ -59,6 +72,18 @@ interface SettingsState {
   commitmentMode: boolean;
   /** Show a gentle prompt (and optional breathing) when a break starts. */
   breakCoachingEnabled: boolean;
+  /** Which kind of break ideas to suggest. */
+  breakIdeaCategory: BreakCategory;
+  /** Length of guided breathing, 1-5 minutes. */
+  breathMinutes: number;
+  /** Spoken cues during guided breathing. */
+  breathVoiceEnabled: boolean;
+  /** Which voice reads the cues. */
+  breathVoice: BreathVoice;
+  /** Last chosen breathing technique. */
+  breathPattern: BreathPatternId;
+  /** Sound under guided breathing: nothing, the synth pad, or an ambient track. */
+  breathBackground: BreathBackground;
   /** Soft tick every second during focus. */
   tickingEnabled: boolean;
   /** First-run onboarding finished or dismissed. */
@@ -90,6 +115,12 @@ interface SettingsState {
   toggleOverflow: () => void;
   toggleCommitmentMode: () => void;
   toggleBreakCoaching: () => void;
+  setBreakIdeaCategory: (category: BreakCategory) => void;
+  setBreathMinutes: (minutes: number) => void;
+  toggleBreathVoice: () => void;
+  setBreathVoice: (voice: BreathVoice) => void;
+  setBreathPattern: (pattern: BreathPatternId) => void;
+  setBreathBackground: (background: BreathBackground) => void;
   toggleTicking: () => void;
   completeOnboarding: () => void;
   setLongBreakInterval: (interval: number) => void;
@@ -187,6 +218,12 @@ type PersistedSettingsState = Pick<
   | 'overflowEnabled'
   | 'commitmentMode'
   | 'breakCoachingEnabled'
+  | 'breakIdeaCategory'
+  | 'breathMinutes'
+  | 'breathVoiceEnabled'
+  | 'breathVoice'
+  | 'breathPattern'
+  | 'breathBackground'
   | 'tickingEnabled'
   | 'onboarded'
   | 'longBreakInterval'
@@ -304,6 +341,12 @@ export const useSettingsStore = create<SettingsState>()(
       overflowEnabled: false,
       commitmentMode: false,
       breakCoachingEnabled: true,
+      breakIdeaCategory: DEFAULT_BREAK_CATEGORY,
+      breathMinutes: DEFAULT_BREATH_MINUTES,
+      breathVoiceEnabled: true,
+      breathVoice: DEFAULT_BREATH_VOICE,
+      breathPattern: DEFAULT_BREATH_PATTERN,
+      breathBackground: DEFAULT_BREATH_BACKGROUND,
       tickingEnabled: false,
       onboarded: false,
       longBreakInterval: DEFAULT_LONG_BREAK_INTERVAL,
@@ -364,6 +407,12 @@ export const useSettingsStore = create<SettingsState>()(
       toggleOverflow: () => set((state) => ({ overflowEnabled: !state.overflowEnabled })),
       toggleCommitmentMode: () => set((state) => ({ commitmentMode: !state.commitmentMode })),
       toggleBreakCoaching: () => set((state) => ({ breakCoachingEnabled: !state.breakCoachingEnabled })),
+      setBreakIdeaCategory: (category) => set({ breakIdeaCategory: category }),
+      setBreathMinutes: (minutes) => set({ breathMinutes: clampBreathMinutes(minutes) }),
+      toggleBreathVoice: () => set((state) => ({ breathVoiceEnabled: !state.breathVoiceEnabled })),
+      setBreathVoice: (voice) => set({ breathVoice: voice }),
+      setBreathPattern: (pattern) => set({ breathPattern: pattern }),
+      setBreathBackground: (background) => set({ breathBackground: background }),
       toggleTicking: () => set((state) => ({ tickingEnabled: !state.tickingEnabled })),
       completeOnboarding: () => set({ onboarded: true }),
       setZenStrategy: (strategy) => set({ zenStrategy: strategy }),
@@ -412,6 +461,12 @@ export const useSettingsStore = create<SettingsState>()(
               overflowEnabled: false,
               commitmentMode: false,
               breakCoachingEnabled: true,
+              breakIdeaCategory: DEFAULT_BREAK_CATEGORY,
+              breathMinutes: DEFAULT_BREATH_MINUTES,
+              breathVoiceEnabled: true,
+              breathVoice: DEFAULT_BREATH_VOICE,
+              breathPattern: DEFAULT_BREATH_PATTERN,
+              breathBackground: DEFAULT_BREATH_BACKGROUND,
               tickingEnabled: false,
               longBreakInterval: DEFAULT_LONG_BREAK_INTERVAL,
               intentionPromptEnabled: true
@@ -467,6 +522,12 @@ export const useSettingsStore = create<SettingsState>()(
         overflowEnabled: state.overflowEnabled,
         commitmentMode: state.commitmentMode,
         breakCoachingEnabled: state.breakCoachingEnabled,
+        breakIdeaCategory: state.breakIdeaCategory,
+        breathMinutes: state.breathMinutes,
+        breathVoiceEnabled: state.breathVoiceEnabled,
+        breathVoice: state.breathVoice,
+        breathPattern: state.breathPattern,
+        breathBackground: state.breathBackground,
         tickingEnabled: state.tickingEnabled,
         onboarded: state.onboarded,
         longBreakInterval: state.longBreakInterval,
