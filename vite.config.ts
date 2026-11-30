@@ -1,15 +1,33 @@
 /// <reference types="vitest" />
+import type { Plugin } from 'vite';
 import { defineConfig } from 'vitest/config';
 import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
 import { VitePWA } from 'vite-plugin-pwa';
 import sitemap from 'vite-plugin-sitemap';
 
+/**
+ * Desktop (Tauri) build: `vite build --mode desktop`.
+ * The desktop app is fully offline and private, so it drops everything that
+ * only makes sense on the hosted website: analytics/GTM scripts, the service
+ * worker (Tauri already serves the files from disk) and the sitemap.
+ */
+const desktopHtml = (): Plugin => ({
+  name: 'pomozen-desktop-html',
+  transformIndexHtml(html) {
+    return html
+      .replace(/[ \t]*<!-- web-only:start -->[\s\S]*?<!-- web-only:end -->\n?/g, '')
+      // The Tauri dev server is plain http://localhost; don't let the CSP
+      // rewrite local requests to https.
+      .replace(/\s*upgrade-insecure-requests;/, '');
+  },
+});
+
 // https://vite.dev/config/
-export default defineConfig({
-  plugins: [
-    react(),
-    tailwindcss(),
+export default defineConfig(({ mode }) => {
+  const isDesktop = mode === 'desktop';
+
+  const webOnlyPlugins = [
     VitePWA({
       registerType: 'autoUpdate',
       includeAssets: [
@@ -76,22 +94,34 @@ export default defineConfig({
       generateRobotsTxt: false,
       readable: true,
     })
-  ],
-  // Note: CSP is set via meta tag in index.html
-  // frame-ancestors cannot be enforced via meta tag, so for production
-  // you should configure it via your hosting provider (Render) headers
-  test: {
-    globals: true,
-    environment: 'jsdom',
-    setupFiles: ['./src/setupTests.ts'],
-    // Prevent Vitest from picking up Playwright E2E specs.
-    exclude: [
-      '**/node_modules/**',
-      '**/dist/**',
-      '**/e2e/**',
-      'e2e/**',
-      '**/*.e2e.*',
-      'playwright.config.*',
+  ];
+
+  return {
+    // Fixed port so `tauri dev` can find the dev server.
+    server: isDesktop ? { port: 5173, strictPort: true } : undefined,
+    build: isDesktop ? { outDir: 'dist-desktop' } : undefined,
+    plugins: [
+      react(),
+      tailwindcss(),
+      ...(isDesktop ? [desktopHtml()] : webOnlyPlugins),
     ],
-  },
+    // Note: CSP is set via meta tag in index.html
+    // frame-ancestors cannot be enforced via meta tag, so for production
+    // you should configure it via your hosting provider (Render) headers
+    test: {
+      globals: true,
+      environment: 'jsdom',
+      setupFiles: ['./src/setupTests.ts'],
+      // Prevent Vitest from picking up Playwright E2E specs.
+      exclude: [
+        '**/node_modules/**',
+        '**/dist/**',
+        '**/e2e/**',
+        'e2e/**',
+        '**/*.e2e.*',
+        'playwright.config.*',
+        '**/src-tauri/**',
+      ],
+    },
+  };
 });

@@ -33,3 +33,6 @@ jobs:
 
     - name: Build Production
       run: pnpm run build
+
+    - name: Build Desktop Frontend
+      run: pnpm run build:desktop
