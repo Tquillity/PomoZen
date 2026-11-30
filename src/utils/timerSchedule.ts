@@ -1,7 +1,25 @@
 import type { TimerMode } from '../types';
+import { useSettingsStore } from '../store/useSettingsStore';
 import { getDuration } from './timerDefaults';
 
+/** Default number of pomodoros before a long break. */
 export const POMODOROS_PER_CYCLE = 4;
+export const MIN_LONG_BREAK_INTERVAL = 2;
+export const MAX_LONG_BREAK_INTERVAL = 8;
+
+export const clampLongBreakInterval = (value: number): number => {
+  if (!Number.isFinite(value)) return POMODOROS_PER_CYCLE;
+  return Math.min(MAX_LONG_BREAK_INTERVAL, Math.max(MIN_LONG_BREAK_INTERVAL, Math.round(value)));
+};
+
+/**
+ * The user's long-break interval (pomodoros per cycle), read at call time so
+ * every caller (auto-advance, skip, tray, meter) follows the current setting.
+ */
+export const getPomodorosPerCycle = (): number =>
+  clampLongBreakInterval(
+    useSettingsStore.getState?.()?.longBreakInterval ?? POMODOROS_PER_CYCLE
+  );
 
 export interface ScheduleSegment {
   key: string;
@@ -10,50 +28,58 @@ export interface ScheduleSegment {
   kind: 'focus' | 'break';
 }
 
-const SCHEDULE_SEGMENTS: readonly ScheduleSegment[] = [
-  { key: 'pomodoro-1', shortLabel: 'P1', label: 'Pomodoro 1', kind: 'focus' },
-  { key: 'break-1', shortLabel: 'B1', label: 'Break 1', kind: 'break' },
-  { key: 'pomodoro-2', shortLabel: 'P2', label: 'Pomodoro 2', kind: 'focus' },
-  { key: 'break-2', shortLabel: 'B2', label: 'Break 2', kind: 'break' },
-  { key: 'pomodoro-3', shortLabel: 'P3', label: 'Pomodoro 3', kind: 'focus' },
-  { key: 'break-3', shortLabel: 'B3', label: 'Break 3', kind: 'break' },
-  { key: 'pomodoro-4', shortLabel: 'P4', label: 'Pomodoro 4', kind: 'focus' },
-  { key: 'long-break', shortLabel: 'L', label: 'Long Break', kind: 'break' },
-];
+export const getScheduleSegments = (
+  perCycle: number = getPomodorosPerCycle()
+): readonly ScheduleSegment[] => {
+  const segments: ScheduleSegment[] = [];
+  for (let i = 1; i <= perCycle; i += 1) {
+    segments.push({ key: `pomodoro-${i}`, shortLabel: `P${i}`, label: `Pomodoro ${i}`, kind: 'focus' });
+    if (i < perCycle) {
+      segments.push({ key: `break-${i}`, shortLabel: `B${i}`, label: `Break ${i}`, kind: 'break' });
+    }
+  }
+  segments.push({ key: 'long-break', shortLabel: 'L', label: 'Long Break', kind: 'break' });
+  return segments;
+};
 
-export const getScheduleSegments = (): readonly ScheduleSegment[] =>
-  SCHEDULE_SEGMENTS;
+export const getCyclePomodorosCompleted = (
+  pomodorosCompleted: number,
+  perCycle: number = getPomodorosPerCycle()
+) => pomodorosCompleted % perCycle;
 
-export const getCyclePomodorosCompleted = (pomodorosCompleted: number) =>
-  pomodorosCompleted % POMODOROS_PER_CYCLE;
-
-export const isLongBreakSlot = (pomodorosCompleted: number) =>
+export const isLongBreakSlot = (
+  pomodorosCompleted: number,
+  perCycle: number = getPomodorosPerCycle()
+) =>
   pomodorosCompleted > 0 &&
-  getCyclePomodorosCompleted(pomodorosCompleted) === 0;
+  getCyclePomodorosCompleted(pomodorosCompleted, perCycle) === 0;
 
 export const getScheduledBreakMode = (
-  pomodorosCompleted: number
+  pomodorosCompleted: number,
+  perCycle: number = getPomodorosPerCycle()
 ): Extract<TimerMode, 'short' | 'long'> =>
-  (pomodorosCompleted + 1) % POMODOROS_PER_CYCLE === 0 ? 'long' : 'short';
+  (pomodorosCompleted + 1) % perCycle === 0 ? 'long' : 'short';
 
 export const getNextScheduledMode = (
   mode: TimerMode,
-  pomodorosCompleted: number
+  pomodorosCompleted: number,
+  perCycle: number = getPomodorosPerCycle()
 ): TimerMode =>
-  mode === 'pomodoro' ? getScheduledBreakMode(pomodorosCompleted) : 'pomodoro';
+  mode === 'pomodoro' ? getScheduledBreakMode(pomodorosCompleted, perCycle) : 'pomodoro';
 
 export const getCurrentScheduleStep = (
   mode: TimerMode,
-  pomodorosCompleted: number
+  pomodorosCompleted: number,
+  perCycle: number = getPomodorosPerCycle()
 ) => {
-  const cyclePomodorosCompleted = getCyclePomodorosCompleted(pomodorosCompleted);
+  const cyclePomodorosCompleted = getCyclePomodorosCompleted(pomodorosCompleted, perCycle);
 
   if (mode === 'pomodoro') {
     return cyclePomodorosCompleted * 2;
   }
 
-  if (isLongBreakSlot(pomodorosCompleted)) {
-    return SCHEDULE_SEGMENTS.length - 1;
+  if (isLongBreakSlot(pomodorosCompleted, perCycle)) {
+    return perCycle * 2 - 1;
   }
 
   return Math.max(0, cyclePomodorosCompleted * 2 - 1);
@@ -61,36 +87,38 @@ export const getCurrentScheduleStep = (
 
 export const getCurrentCycleLabel = (
   mode: TimerMode,
-  pomodorosCompleted: number
+  pomodorosCompleted: number,
+  perCycle: number = getPomodorosPerCycle()
 ) => {
-  const cyclePomodorosCompleted = getCyclePomodorosCompleted(pomodorosCompleted);
+  const cyclePomodorosCompleted = getCyclePomodorosCompleted(pomodorosCompleted, perCycle);
 
   if (mode === 'pomodoro') {
-    return `Pomodoro ${cyclePomodorosCompleted + 1} of ${POMODOROS_PER_CYCLE}`;
+    return `Pomodoro ${cyclePomodorosCompleted + 1} of ${perCycle}`;
   }
 
-  if (isLongBreakSlot(pomodorosCompleted)) {
+  if (isLongBreakSlot(pomodorosCompleted, perCycle)) {
     return 'Long break';
   }
 
-  return `Break ${cyclePomodorosCompleted} of ${POMODOROS_PER_CYCLE - 1}`;
+  return `Break ${cyclePomodorosCompleted} of ${perCycle - 1}`;
 };
 
 export const getNextCycleLabel = (
   mode: TimerMode,
-  pomodorosCompleted: number
+  pomodorosCompleted: number,
+  perCycle: number = getPomodorosPerCycle()
 ) => {
   if (mode === 'pomodoro') {
-    return getScheduledBreakMode(pomodorosCompleted) === 'long'
+    return getScheduledBreakMode(pomodorosCompleted, perCycle) === 'long'
       ? 'Long break'
       : 'Short break';
   }
 
-  const cyclePomodorosCompleted = getCyclePomodorosCompleted(pomodorosCompleted);
+  const cyclePomodorosCompleted = getCyclePomodorosCompleted(pomodorosCompleted, perCycle);
   const nextPomodoroNumber =
     cyclePomodorosCompleted === 0 ? 1 : cyclePomodorosCompleted + 1;
 
-  return `Pomodoro ${nextPomodoroNumber} of ${POMODOROS_PER_CYCLE}`;
+  return `Pomodoro ${nextPomodoroNumber} of ${perCycle}`;
 };
 
 export const getCurrentSessionProgress = (

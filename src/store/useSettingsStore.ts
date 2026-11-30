@@ -33,6 +33,10 @@ interface SettingsState {
   presets: Preset[];
   isAudioUnlocked: boolean;
   notificationsEnabled: boolean;
+  /** Pomodoros before a long break (2-8). */
+  longBreakInterval: number;
+  /** Ask "What will you do?" before a focus session. */
+  intentionPromptEnabled: boolean;
   
   updateDuration: (mode: TimerMode, minutes: number) => void;
   setDailyGoalPomodoros: (goal: number) => void;
@@ -48,6 +52,8 @@ interface SettingsState {
   setZenVolume: (volume: number) => void;
   setZenStrategy: (strategy: 'always' | 'break_only') => void;
   toggleNotifications: () => void;
+  setLongBreakInterval: (interval: number) => void;
+  toggleIntentionPrompt: () => void;
 
   addPreset: (name: string) => void;
   deletePreset: (id: string) => void;
@@ -90,6 +96,10 @@ export const migrateLegacyThemeColors = (
 
 const DEFAULT_DURATIONS = { pomodoro: 25, short: 5, long: 15 };
 const DEFAULT_DAILY_GOAL = 8;
+export const DEFAULT_LONG_BREAK_INTERVAL = 4;
+
+const clampInterval = (value: number) =>
+  Number.isFinite(value) ? Math.min(8, Math.max(2, Math.round(value))) : DEFAULT_LONG_BREAK_INTERVAL;
 
 export const SETTINGS_STORAGE_KEY = 'pomo-settings-storage';
 
@@ -107,6 +117,8 @@ type PersistedSettingsState = Pick<
   | 'zenStrategy'
   | 'presets'
   | 'notificationsEnabled'
+  | 'longBreakInterval'
+  | 'intentionPromptEnabled'
 >;
 
 /** Shape of settings written by older app versions (all fields optional). */
@@ -159,6 +171,14 @@ export const migrateSettingsState = (
     };
   }
 
+  if (version < 7) {
+    migratedState = {
+      ...migratedState,
+      longBreakInterval: migratedState.longBreakInterval ?? DEFAULT_LONG_BREAK_INTERVAL,
+      intentionPromptEnabled: migratedState.intentionPromptEnabled ?? true,
+    };
+  }
+
   // Missing fields are filled from current defaults by `merge`.
   return migratedState as PersistedSettingsState;
 };
@@ -181,6 +201,8 @@ export const useSettingsStore = create<SettingsState>()(
       presets: [],
       isAudioUnlocked: false,
       notificationsEnabled: false,
+      longBreakInterval: DEFAULT_LONG_BREAK_INTERVAL,
+      intentionPromptEnabled: true,
 
       updateDuration: (mode, minutes) => set((state) => ({
         durations: { ...state.durations, [mode]: minutes }
@@ -245,10 +267,16 @@ export const useSettingsStore = create<SettingsState>()(
               autoStartBreaks: false,
               autoStartPomodoros: false,
               soundEnabled: true,
-              zenModeEnabled: false
+              zenModeEnabled: false,
+              longBreakInterval: DEFAULT_LONG_BREAK_INTERVAL,
+              intentionPromptEnabled: true
           });
       },
       unlockAudio: () => set({ isAudioUnlocked: true }),
+      setLongBreakInterval: (interval) => set({ longBreakInterval: clampInterval(interval) }),
+      toggleIntentionPrompt: () => set((state) => ({
+        intentionPromptEnabled: !state.intentionPromptEnabled
+      })),
       toggleNotifications: () => {
         const current = get().notificationsEnabled;
         if (!('Notification' in window)) {
@@ -272,7 +300,7 @@ export const useSettingsStore = create<SettingsState>()(
     }),
     {
       name: SETTINGS_STORAGE_KEY,
-      version: 6,
+      version: 7,
       storage: createValidatedJSONStorage<PersistedSettingsState>(),
       partialize: (state): PersistedSettingsState => ({
         durations: state.durations,
@@ -286,7 +314,9 @@ export const useSettingsStore = create<SettingsState>()(
         zenVolume: state.zenVolume,
         zenStrategy: state.zenStrategy,
         presets: state.presets,
-        notificationsEnabled: state.notificationsEnabled
+        notificationsEnabled: state.notificationsEnabled,
+        longBreakInterval: state.longBreakInterval,
+        intentionPromptEnabled: state.intentionPromptEnabled
       }),
       migrate: (persistedState: unknown, version: number): PersistedSettingsState =>
         migrateSettingsState(persistedState, version),

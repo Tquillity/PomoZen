@@ -2,7 +2,8 @@ import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 import type { Task } from '../types';
 import { TaskStoreSchema } from '../utils/persistSchemas';
-import { createValidatedJSONStorage, validatePersisted } from '../utils/persistence';
+import { createValidatedJSONStorage, isRecord, validatePersisted } from '../utils/persistence';
+import { getDayKey, getVisibleTasks, reorderTasks, rolloverTasks } from '../utils/taskPlanner';
 
 export const TASKS_STORAGE_KEY = 'pomo-tasks-storage';
 
@@ -18,11 +19,43 @@ interface TaskState {
   updateActPomo: (id: string) => void; // Increment actual pomodoros for a task
   clearTasks: () => void;
   clearCompletedTasks: () => void;
+  /** Move a visible task to `toIndex` among today's (visible) tasks. */
+  moveTask: (id: string, toIndex: number) => void;
+  /** Move a visible task up (-1) or down (+1). */
+  moveTaskBy: (id: string, delta: number) => void;
+  /** Carry unfinished tasks over to `today` and archive older completed ones. */
+  rolloverToDay: (today?: string) => void;
 }
+
+/** Drop the active task when it is gone or archived. */
+const keepActiveId = (tasks: Task[], activeTaskId: string | null) =>
+  activeTaskId && tasks.some((t) => t.id === activeTaskId && !t.archived)
+    ? activeTaskId
+    : null;
+
+/**
+ * Migrate persisted tasks from older versions.
+ * v0 -> v1: tasks gain `plannedFor` (the day they are first loaded).
+ */
+export const migrateTaskState = (persistedState: unknown, version: number): unknown => {
+  if (!isRecord(persistedState)) return persistedState;
+  if (version < 1 && Array.isArray(persistedState.tasks)) {
+    const today = getDayKey();
+    return {
+      ...persistedState,
+      tasks: persistedState.tasks.map((task: unknown) =>
+        isRecord(task) && typeof task.plannedFor !== 'string'
+          ? { ...task, plannedFor: today }
+          : task
+      ),
+    };
+  }
+  return persistedState;
+};
 
 export const useTaskStore = create<TaskState>()(
   persist(
-    (set) => ({
+    (set, get) => ({
       tasks: [],
       activeTaskId: null,
 
@@ -32,7 +65,8 @@ export const useTaskStore = create<TaskState>()(
           title: title.trim().slice(0, 100),
           completed: false,
           estPomodoros: est,
-          actPomodoros: 0
+          actPomodoros: 0,
+          plannedFor: getDayKey(),
         }]
       })),
 
@@ -53,29 +87,51 @@ export const useTaskStore = create<TaskState>()(
 
       clearTasks: () => set({ tasks: [], activeTaskId: null }),
 
+      // Archived (earlier days') tasks are kept: they still count in insights.
       clearCompletedTasks: () => set((state) => ({
-        tasks: state.tasks.filter((t) => !t.completed),
+        tasks: state.tasks.filter((t) => !t.completed || t.archived),
         activeTaskId: state.activeTaskId && state.tasks.find(t => t.id === state.activeTaskId)?.completed ? null : state.activeTaskId
-      }))
+      })),
+
+      moveTask: (id, toIndex) => {
+        const { tasks } = get();
+        const next = reorderTasks(tasks, id, toIndex);
+        if (next !== tasks) set({ tasks: next });
+      },
+
+      moveTaskBy: (id, delta) => {
+        const visible = getVisibleTasks(get().tasks);
+        const index = visible.findIndex((t) => t.id === id);
+        if (index === -1) return;
+        get().moveTask(id, index + delta);
+      },
+
+      rolloverToDay: (today = getDayKey()) => {
+        const { tasks, activeTaskId } = get();
+        const result = rolloverTasks(tasks, today);
+        if (!result.changed) return;
+        set({ tasks: result.tasks, activeTaskId: keepActiveId(result.tasks, activeTaskId) });
+      }
     }),
     {
       name: TASKS_STORAGE_KEY,
+      version: 1,
       storage: createValidatedJSONStorage<PersistedTaskState>(),
       partialize: (state): PersistedTaskState => ({
         tasks: state.tasks,
         activeTaskId: state.activeTaskId
       }),
+      migrate: (persistedState: unknown, version: number) =>
+        migrateTaskState(persistedState, version) as PersistedTaskState,
       merge: (persistedState, currentState) => {
         const data = validatePersisted(TASKS_STORAGE_KEY, TaskStoreSchema, persistedState);
         if (!data) return currentState;
-        const tasks = data.tasks ?? currentState.tasks;
-        const activeTaskId =
-          data.activeTaskId && tasks.some((t) => t.id === data.activeTaskId)
-            ? data.activeTaskId
-            : null;
+        const stored = data.tasks ?? currentState.tasks;
+        // Reopening the app on a new day carries yesterday's plan over.
+        const tasks = rolloverTasks(stored, getDayKey()).tasks;
+        const activeTaskId = keepActiveId(tasks, data.activeTaskId ?? null);
         return { ...currentState, tasks, activeTaskId };
       }
     }
   )
 );
-

@@ -257,6 +257,27 @@ describe('useTimeStore', () => {
       expect(state.pomodorosCompleted).toBe(4);
     });
 
+    it('uses the configured long-break interval when auto-advancing', () => {
+      (useSettingsStore.getState as ReturnType<typeof vi.fn>).mockReturnValue({
+        durations: { pomodoro: 25, short: 5, long: 15 },
+        autoStartBreaks: false,
+        autoStartPomodoros: false,
+        longBreakInterval: 2,
+      });
+      useTimeStore.setState({
+        ...ENDED_SESSION(),
+        timeLeft: 1,
+        mode: 'pomodoro',
+        pomodorosCompleted: 1
+      });
+
+      useTimeStore.getState().tick();
+
+      const state = useTimeStore.getState();
+      expect(state.mode).toBe('long');
+      expect(state.pomodorosCompleted).toBe(2);
+    });
+
     it('should switch back to pomodoro after break', () => {
       useTimeStore.setState({ ...ENDED_SESSION(), timeLeft: 1, mode: 'short' });
       const { tick } = useTimeStore.getState();
