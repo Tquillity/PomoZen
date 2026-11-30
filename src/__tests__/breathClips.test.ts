@@ -3,15 +3,19 @@ import { describe, expect, it } from 'vitest';
 import { BREATH_CLIP_DURATIONS } from '../utils/breathClipDurations';
 import { mp3DurationSeconds } from '../utils/mp3Duration';
 import {
-  BREATH_CLIPS,
+  VOICE_CLIPS,
   BREATH_PACES,
   BREATH_PATTERNS,
   BREATH_VOICES,
   clipsForPattern,
   PHASE_GAP_SECONDS,
   ROUTINE_PATTERNS,
-  withPace,
+  clipWindowSeconds,
+  planSession,
 } from '../utils/breathPatterns';
+
+/** Silence required between two voice clips (cues inside a step may sit a little closer than a phase change). */
+const MIN_CLIP_GAP_SECONDS = 0.25;
 
 // Every bundled clip as a data URL, keyed by "<voice>/<clip>".
 const files = import.meta.glob<string>('../assets/breath/*/*.mp3', { eager: true, query: '?inline', import: 'default' });
@@ -20,11 +24,16 @@ const clips = new Map(
 );
 const bytesOf = (dataUrl: string) => Uint8Array.from(atob(dataUrl.slice(dataUrl.indexOf(',') + 1)), (c) => c.charCodeAt(0));
 /** Everything that must have a recorded voice: every clip must exist for both voices. */
-const VOICED = [...BREATH_PATTERNS];
+const VOICED = [...BREATH_PATTERNS, ...ROUTINE_PATTERNS];
 /** Breathing techniques and guided routines (timing is checked for clips that exist). */
 const ALL_PATTERNS = [...BREATH_PATTERNS, ...ROUTINE_PATTERNS];
 
-const durationOf = (voice: string, clip: string) => mp3DurationSeconds(bytesOf(clips.get(`${voice}/${clip}`)!));
+const durations = new Map<string, number>();
+const durationOf = (voice: string, clip: string) => {
+  const key = `${voice}/${clip}`;
+  if (!durations.has(key)) durations.set(key, mp3DurationSeconds(bytesOf(clips.get(key)!)));
+  return durations.get(key)!;
+};
 const filesFor = (voice: string) =>
   [...clips.keys()].filter((key) => key.startsWith(`${voice}/`)).map((key) => key.slice(voice.length + 1));
 
@@ -35,7 +44,7 @@ describe('breathing voice clips', () => {
   });
 
   it.each(BREATH_VOICES.map((v) => v.id))('only contains known clips (%s)', (voice) => {
-    filesFor(voice).forEach((name) => expect(BREATH_CLIPS).toContain(name));
+    filesFor(voice).forEach((name) => expect(VOICE_CLIPS).toContain(name));
   });
 
   it.each(BREATH_VOICES.map((v) => v.id))('has every clip of the voiced techniques (%s)', (voice) => {
@@ -45,14 +54,15 @@ describe('breathing voice clips', () => {
     });
   });
 
-  it.each(BREATH_VOICES.map((v) => v.id))('fits every phase clip inside its phase (%s)', (voice) => {
+  it.each(BREATH_VOICES.map((v) => v.id))('fits breathing clips inside their phase as written (%s)', (voice) => {
+    // Breathing techniques must keep their written rhythm at the normal pace.
     const files = new Set(filesFor(voice));
-    ALL_PATTERNS.forEach((pattern) => {
-      pattern.phases.forEach((phase) => {
+    BREATH_PATTERNS.forEach((pattern) => {
+      pattern.phases.forEach((phase, i) => {
         if (!phase.clip || !files.has(phase.clip)) return;
         const seconds = durationOf(voice, phase.clip);
-        expect(seconds, `${voice}/${phase.clip} in ${pattern.id} (${phase.seconds}s phase)`).toBeLessThanOrEqual(
-          phase.seconds - PHASE_GAP_SECONDS
+        expect(seconds, `${voice}/${phase.clip} in ${pattern.id}`).toBeLessThanOrEqual(
+          clipWindowSeconds(pattern.phases, i) - PHASE_GAP_SECONDS
         );
       });
     });
@@ -66,21 +76,21 @@ describe('breathing voice clips', () => {
     if (files.has('finish')) expect(durationOf(voice, 'finish')).toBeLessThan(5);
   });
 
-  it.each(BREATH_VOICES.map((v) => v.id))('keeps every clip inside its phase at every pace (%s)', (voice) => {
+  it.each(BREATH_VOICES.map((v) => v.id))('never lets one clip run into the next, at every pace (%s)', (voice) => {
     const files = new Set(filesFor(voice));
+    const overlaps = new Set<string>();
     ALL_PATTERNS.forEach((pattern) => {
       BREATH_PACES.forEach(({ value }) => {
-        const paced = withPace(pattern, value, (clip) =>
-          files.has(clip) ? durationOf(voice, clip) + PHASE_GAP_SECONDS : 0
-        );
-        paced.phases.forEach((phase) => {
-          if (!phase.clip || !files.has(phase.clip)) return;
-          expect(durationOf(voice, phase.clip) + PHASE_GAP_SECONDS, `${voice}/${phase.clip} ${pattern.id} @${value}`).toBeLessThanOrEqual(
-            phase.seconds
-          );
+        const schedule = planSession(pattern, 1, value, (clip) => (files.has(clip) ? durationOf(voice, clip) : undefined));
+        const voiced = schedule.events.filter((event) => event.clip && files.has(event.clip));
+        voiced.slice(1).forEach((event, i) => {
+          const prev = voiced[i];
+          const gap = event.at - prev.at - durationOf(voice, prev.clip!);
+          if (gap < MIN_CLIP_GAP_SECONDS) overlaps.add(`${pattern.id} @${value}: ${prev.clip} -> ${event.clip} (${gap.toFixed(2)} s)`);
         });
       });
     });
+    expect([...overlaps]).toEqual([]);
   });
 
   it.each(BREATH_VOICES.map((v) => v.id))('has an up-to-date duration manifest (%s)', (voice) => {

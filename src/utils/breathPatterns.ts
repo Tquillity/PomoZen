@@ -308,9 +308,26 @@ export const SILENT_MIN_SECONDS = 0.25;
 export const PHASE_GAP_SECONDS = 0.5;
 
 /**
- * The pattern at a pace. Each phase is scaled and rounded to a quarter second,
- * but never made shorter than `minSeconds(clip)` (the clip plus a pause), so
- * the voice always finishes before the next cue.
+ * Seconds a phase's clip can play before the next voice starts: the phase
+ * itself plus any silent phases after it (e.g. the "up" half of a rep after
+ * the count). A phase with cues of its own only gets its own length.
+ */
+export const clipWindowSeconds = (phases: readonly BreathPhase[], index: number) => {
+  let seconds = phases[index].seconds;
+  if (phases[index].cues?.length) return seconds;
+  for (let i = index + 1; i < phases.length && !phases[i].clip && !phases[i].cues?.length; i += 1) {
+    seconds += phases[i].seconds;
+  }
+  return seconds;
+};
+
+/**
+ * Applies a pace (see BREATH_PACES) to a pattern: every phase is scaled by
+ * the same factor, rounded to a quarter second. Phases marked `fixed` keep
+ * their length. A clip is never cut off by the next voice: if it needs
+ * longer than its window (the phase plus the silent phases after it), its
+ * phase is lengthened, so a slow voice stretches the step instead of
+ * overlapping. `minSeconds` gives the clip length plus a pause.
  */
 export const withPace = (
   pattern: BreathPattern,
@@ -318,16 +335,16 @@ export const withPace = (
   minSeconds: (clip: VoiceClip) => number = () => MIN_PHASE_SECONDS
 ): BreathPattern => {
   const factor = clampBreathPace(pace);
-  return {
-    ...pattern,
-    phases: pattern.phases.map((p) => ({
-      ...p,
-      seconds: Math.max(
-        p.fixed ? p.seconds : Math.round(p.seconds * factor * 4) / 4,
-        p.clip ? Math.ceil(minSeconds(p.clip) * 4) / 4 : SILENT_MIN_SECONDS
-      ),
-    })),
-  };
+  const phases: BreathPhase[] = pattern.phases.map((p) => ({
+    ...p,
+    seconds: Math.max(p.fixed ? p.seconds : Math.round(p.seconds * factor * 4) / 4, SILENT_MIN_SECONDS),
+  }));
+  phases.forEach((p, i) => {
+    if (!p.clip) return;
+    const deficit = Math.ceil(minSeconds(p.clip) * 4) / 4 - clipWindowSeconds(phases, i);
+    if (deficit > 0) phases[i] = { ...p, seconds: p.seconds + deficit };
+  });
+  return { ...pattern, phases };
 };
 
 const formatSeconds = (seconds: number) =>
