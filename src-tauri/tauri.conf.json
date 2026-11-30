@@ -22,11 +22,14 @@
         "minHeight": 560,
         "center": true,
         "resizable": true,
-        "useHttpsScheme": true
+        "useHttpsScheme": true,
+        "visible": false,
+        "backgroundColor": "#a84b4b"
       }
     ],
     "security": {
-      "csp": null
+      "csp": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob: asset: http://asset.localhost; worker-src 'self' blob:; connect-src ipc: http://ipc.localhost 'self'; font-src 'self' data:; object-src 'none'; base-uri 'self'",
+      "devCsp": "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob: asset: http://asset.localhost; worker-src 'self' blob:; connect-src ipc: http://ipc.localhost 'self' ws://localhost:5173 http://localhost:5173; font-src 'self' data:; object-src 'none'; base-uri 'self'"
     }
   },
   "bundle": {

@@ -1,0 +1,83 @@
+//! Shared desktop state and the small persisted desktop-only settings file.
+
+use std::fs;
+use std::path::PathBuf;
+use std::sync::atomic::AtomicBool;
+use std::sync::Mutex;
+
+use serde::{Deserialize, Serialize};
+use tauri::{AppHandle, Manager};
+
+use crate::timer::TimerState;
+
+const SETTINGS_FILE: &str = "desktop-settings.json";
+
+/// Desktop-only preferences. Kept outside of the webview's localStorage so
+/// Rust can read them before the frontend has loaded (e.g. on close).
+#[derive(Clone, Copy, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct DesktopSettings {
+    pub close_to_tray: bool,
+}
+
+impl Default for DesktopSettings {
+    fn default() -> Self {
+        Self {
+            close_to_tray: true,
+        }
+    }
+}
+
+pub struct DesktopState {
+    pub settings: Mutex<DesktopSettings>,
+    /// The tray icon was created. Hiding the window is only allowed when the
+    /// user has a way to bring it back.
+    pub tray_ready: AtomicBool,
+    /// Set by "Quit" so the close handler lets the window go.
+    pub quitting: AtomicBool,
+    /// Launched with `--minimized` (autostart): stay in the tray.
+    pub start_hidden: bool,
+    /// The main window has been shown once (by the frontend or the fallback).
+    pub main_shown: AtomicBool,
+    pub timer: Mutex<TimerState>,
+}
+
+impl DesktopState {
+    pub fn new(settings: DesktopSettings, start_hidden: bool) -> Self {
+        Self {
+            settings: Mutex::new(settings),
+            tray_ready: AtomicBool::new(false),
+            quitting: AtomicBool::new(false),
+            start_hidden,
+            main_shown: AtomicBool::new(false),
+            timer: Mutex::new(TimerState::default()),
+        }
+    }
+
+    pub fn settings(&self) -> DesktopSettings {
+        *self.settings.lock().unwrap_or_else(|e| e.into_inner())
+    }
+}
+
+fn settings_path(app: &AppHandle) -> Option<PathBuf> {
+    app.path()
+        .app_config_dir()
+        .ok()
+        .map(|dir| dir.join(SETTINGS_FILE))
+}
+
+pub fn load_settings(app: &AppHandle) -> DesktopSettings {
+    settings_path(app)
+        .and_then(|path| fs::read_to_string(path).ok())
+        .and_then(|raw| serde_json::from_str(&raw).ok())
+        .unwrap_or_default()
+}
+
+pub fn save_settings(app: &AppHandle, settings: &DesktopSettings) -> Result<(), String> {
+    let path = settings_path(app).ok_or("no config directory")?;
+    if let Some(dir) = path.parent() {
+        fs::create_dir_all(dir).map_err(|e| e.to_string())?;
+    }
+    let raw = serde_json::to_string_pretty(settings).map_err(|e| e.to_string())?;
+    fs::write(path, raw).map_err(|e| e.to_string())
+}
