@@ -33,6 +33,10 @@ const BreakCoachCard = ({ pomodorosCompleted, isLongBreak }: BreakCoachCardProps
       ? guidedRoutine
       : undefined;
 
+  // The breathing guide belongs to breathing ideas only; other ideas offer
+  // their own guided routine (or just the idea) instead.
+  const isBreathIdea = idea.guided !== undefined || idea.category === 'breathwork';
+
   if (isDismissed) return null;
 
   return (
@@ -110,18 +114,18 @@ const BreakCoachCard = ({ pomodorosCompleted, isLongBreak }: BreakCoachCardProps
               Guide me
             </button>
           )}
-          <button
-            type="button"
-            onClick={() => {
-              if (idea.guided) setBreathPattern(idea.guided);
-              setIsBreathing(true);
-            }}
-            className={`rounded-lg px-3 py-2 text-xs sm:text-sm font-semibold text-white cursor-pointer ${
-              idea.guided || category === 'breathwork' ? 'bg-white/25 hover:bg-white/35' : 'bg-white/15 hover:bg-white/25'
-            }`}
-          >
-            {idea.guided || category === 'breathwork' ? 'Start guided breathing' : 'Breathe with me'}
-          </button>
+          {isBreathIdea && (
+            <button
+              type="button"
+              onClick={() => {
+                if (idea.guided) setBreathPattern(idea.guided);
+                setIsBreathing(true);
+              }}
+              className="rounded-lg bg-white/25 px-3 py-2 text-xs sm:text-sm font-semibold text-white hover:bg-white/35 cursor-pointer"
+            >
+              Start guided breathing
+            </button>
+          )}
           <button
             type="button"
             onClick={() => {
