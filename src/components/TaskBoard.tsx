@@ -1,12 +1,27 @@
 import { useState, useRef, useEffect } from 'react';
 import { useShallow } from 'zustand/react/shallow';
-import { useTaskStore } from '../store/useTaskStore';
 import clsx from 'clsx';
+import { useTaskStore } from '../store/useTaskStore';
+import { useDayRollover } from '../hooks/useDayRollover';
+import { FinishEstimate } from './tasks/FinishEstimate';
+import { NEW_TASK_INPUT_ID } from '../services/command.service';
+import { TaskTagPicker } from './TaskTagPicker';
 import {
   getTaskPlanningSummary,
   getTaskStatusLabel,
   getTaskVariance,
 } from '../utils/taskInsights';
+import {
+  formatMoveAnnouncement,
+  getDropIndex,
+  getVisibleTasks,
+} from '../utils/taskPlanner';
+
+interface DragState {
+  id: string;
+  /** Insertion index among the other (non-dragged) rows. */
+  overIndex: number;
+}
 
 export const TaskBoard = () => {
   const {
@@ -17,7 +32,8 @@ export const TaskBoard = () => {
     setActiveTask,
     deleteTask,
     clearTasks,
-    clearCompletedTasks
+    clearCompletedTasks,
+    moveTask,
   } = useTaskStore(useShallow((state) => ({
     tasks: state.tasks,
     activeTaskId: state.activeTaskId,
@@ -27,14 +43,83 @@ export const TaskBoard = () => {
     deleteTask: state.deleteTask,
     clearTasks: state.clearTasks,
     clearCompletedTasks: state.clearCompletedTasks,
+    moveTask: state.moveTask,
   })));
+  useDayRollover();
+
   const [input, setInput] = useState('');
   const [estimate, setEstimate] = useState(1);
   const [isMenuOpen, setIsMenuOpen] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
   const menuButtonRef = useRef<HTMLButtonElement>(null);
   const menuItemsRef = useRef<(HTMLButtonElement | null)[]>([]);
-  const planningSummary = getTaskPlanningSummary(tasks);
+  const [announcement, setAnnouncement] = useState('');
+  const [drag, setDrag] = useState<DragState | null>(null);
+  const rowRefs = useRef(new Map<string, HTMLDivElement>());
+  const pendingFocusRef = useRef<HTMLElement | null>(null);
+  const visibleTasks = getVisibleTasks(tasks);
+  const planningSummary = getTaskPlanningSummary(visibleTasks);
+
+  // Moving a row re-inserts its DOM node; give focus back to the control the
+  // user was on so keyboard reordering can continue.
+  useEffect(() => {
+    const element = pendingFocusRef.current;
+    if (element && document.activeElement !== element && document.contains(element)) {
+      element.focus();
+    }
+    pendingFocusRef.current = null;
+  }, [tasks]);
+
+  const moveTo = (id: string, toIndex: number) => {
+    const fromIndex = visibleTasks.findIndex((t) => t.id === id);
+    const target = Math.min(visibleTasks.length - 1, Math.max(0, toIndex));
+    if (fromIndex === -1 || target === fromIndex) return;
+    pendingFocusRef.current = document.activeElement as HTMLElement | null;
+    moveTask(id, target);
+    setAnnouncement(
+      formatMoveAnnouncement(visibleTasks[fromIndex].title, target + 1, visibleTasks.length)
+    );
+  };
+
+  const handleRowKeyDown = (event: React.KeyboardEvent, id: string, index: number) => {
+    if (!event.altKey || event.ctrlKey || event.metaKey) return;
+    if (event.key === 'ArrowUp' || event.key === 'ArrowDown') {
+      event.preventDefault();
+      moveTo(id, index + (event.key === 'ArrowUp' ? -1 : 1));
+    }
+  };
+
+  const getMidpointsExcluding = (id: string) =>
+    visibleTasks
+      .filter((t) => t.id !== id)
+      .map((t) => {
+        const rect = rowRefs.current.get(t.id)?.getBoundingClientRect();
+        return rect ? rect.top + rect.height / 2 : 0;
+      });
+
+  const handleDragStart = (event: React.PointerEvent<HTMLButtonElement>, id: string) => {
+    if (event.button !== 0) return;
+    event.preventDefault();
+    event.currentTarget.setPointerCapture?.(event.pointerId);
+    setDrag({ id, overIndex: getDropIndex(getMidpointsExcluding(id), event.clientY) });
+  };
+
+  const handleDragMove = (event: React.PointerEvent<HTMLButtonElement>) => {
+    if (!drag) return;
+    const overIndex = getDropIndex(getMidpointsExcluding(drag.id), event.clientY);
+    if (overIndex !== drag.overIndex) setDrag({ ...drag, overIndex });
+  };
+
+  const handleDragEnd = (event: React.PointerEvent<HTMLButtonElement>) => {
+    if (!drag) return;
+    event.currentTarget.releasePointerCapture?.(event.pointerId);
+    moveTo(drag.id, drag.overIndex);
+    setDrag(null);
+  };
+
+  const otherIds = drag ? visibleTasks.filter((t) => t.id !== drag.id).map((t) => t.id) : [];
+  const dropBeforeId = drag ? otherIds[drag.overIndex] : undefined;
+  const dropAtEnd = drag !== null && drag.overIndex >= otherIds.length;
 
   useEffect(() => {
     const handleClickOutside = (event: MouseEvent) => {
@@ -103,7 +188,7 @@ export const TaskBoard = () => {
       {/* Header */}
       <div className="flex justify-between items-center mb-4 shrink-0 z-10">
         <div>
-          <p className="app-eyebrow">Task Board</p>
+          <p className="app-eyebrow">Today</p>
           <h2 className="app-card-title mt-1">Tasks</h2>
         </div>
 
@@ -177,11 +262,13 @@ export const TaskBoard = () => {
         </div>
       </div>
 
+      <FinishEstimate />
+
       {/* Input Form */}
       <form onSubmit={handleAdd} className="grid grid-cols-[1fr_auto] sm:grid-cols-[1fr_auto_auto] gap-2.5 mb-4 shrink-0">
-        <label htmlFor="new-task-input" className="sr-only">New Task Name</label>
+        <label htmlFor={NEW_TASK_INPUT_ID} className="sr-only">New Task Name</label>
         <input
-          id="new-task-input"
+          id={NEW_TASK_INPUT_ID}
           name="new-task"
           autoComplete="off"
           value={input}
@@ -210,25 +297,71 @@ export const TaskBoard = () => {
         </button>
       </form>
 
+      <p className="sr-only" aria-live="polite" aria-atomic="true">{announcement}</p>
+      {visibleTasks.length > 1 && (
+        <p id="task-reorder-hint" className="sr-only">
+          To reorder, press Alt plus Arrow Up or Arrow Down, or use the move buttons.
+        </p>
+      )}
+
       {/* Task List */}
-      <div className="space-y-2">
-        {tasks.length === 0 && (
+      <div
+        className="space-y-2"
+        role={visibleTasks.length > 0 ? 'list' : undefined}
+        aria-label={visibleTasks.length > 0 ? "Today's tasks" : undefined}
+      >
+        {visibleTasks.length === 0 && (
             <div className="flex min-h-[100px] flex-col items-center justify-center text-white/30 text-sm italic">
                 <p>Stay focused.</p>
                 <p>Add a task above.</p>
             </div>
         )}
-        {tasks.map(task => (
+        {visibleTasks.map((task, index) => (
+          <div key={task.id} role="listitem">
+          {dropBeforeId === task.id && (
+            <div aria-hidden="true" className="mb-2 h-0.5 rounded-full bg-white/80" />
+          )}
           <div
-            key={task.id}
+            ref={(el) => {
+              if (el) rowRefs.current.set(task.id, el);
+              else rowRefs.current.delete(task.id);
+            }}
+            onKeyDown={(e) => handleRowKeyDown(e, task.id, index)}
+            aria-describedby={visibleTasks.length > 1 ? 'task-reorder-hint' : undefined}
             className={clsx(
               "group w-full p-3 rounded-2xl border transition-all flex flex-col gap-2 sm:flex-row sm:justify-between sm:items-center",
               activeTaskId === task.id
                 ? "bg-(--theme-primary)/45 border-white/35 shadow-xl ring-1 ring-white/10"
-                : "bg-white/5 border-transparent hover:bg-white/10 hover:border-white/10"
+                : "bg-white/5 border-transparent hover:bg-white/10 hover:border-white/10",
+              drag?.id === task.id && "opacity-60 ring-2 ring-white/60"
             )}
           >
             <div className="flex items-center gap-3 flex-1 min-w-0 w-full">
+               {visibleTasks.length > 1 && (
+                 <button
+                   type="button"
+                   onPointerDown={(e) => handleDragStart(e, task.id)}
+                   onPointerMove={handleDragMove}
+                   onPointerUp={handleDragEnd}
+                   onPointerCancel={() => setDrag(null)}
+                   onKeyDown={(e) => {
+                     if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
+                       e.preventDefault();
+                       e.stopPropagation();
+                       moveTo(task.id, index + (e.key === 'ArrowUp' ? -1 : 1));
+                     }
+                   }}
+                   className="-ml-1 shrink-0 cursor-grab touch-none rounded p-0.5 text-white/50 hover:text-white focus:outline-none focus:ring-2 focus:ring-white/50 active:cursor-grabbing"
+                   aria-label={`Reorder ${task.title}, position ${index + 1} of ${visibleTasks.length}. Drag, or press Arrow Up or Down.`}
+                   title="Drag to reorder"
+                 >
+                   <svg aria-hidden="true" className="h-4 w-4" viewBox="0 0 24 24" fill="currentColor">
+                     <circle cx="9" cy="6" r="1.5" /><circle cx="15" cy="6" r="1.5" />
+                     <circle cx="9" cy="12" r="1.5" /><circle cx="15" cy="12" r="1.5" />
+                     <circle cx="9" cy="18" r="1.5" /><circle cx="15" cy="18" r="1.5" />
+                   </svg>
+                 </button>
+               )}
                <button
                  onClick={() => toggleTask(task.id)}
                  className={clsx(
@@ -250,6 +383,14 @@ export const TaskBoard = () => {
                 >
                   {task.title}
                 </button>
+                {task.carriedOver && !task.completed && (
+                  <span
+                    className="shrink-0 rounded-full border border-white/15 bg-black/20 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-[0.12em] text-white/85"
+                    title="Unfinished yesterday, carried over to today"
+                  >
+                    Carried over
+                  </span>
+                )}
                 {activeTaskId === task.id && (
                   <span className="shrink-0 rounded-full border border-white/15 bg-white/15 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-[0.16em] text-white/90">
                     Selected
@@ -257,6 +398,8 @@ export const TaskBoard = () => {
                 )}
               </div>
             </div>
+
+            <TaskTagPicker task={task} />
 
             <div className="flex items-center justify-between sm:justify-end gap-3 sm:pl-2">
                 <div className="flex flex-col items-end gap-1">
@@ -277,6 +420,31 @@ export const TaskBoard = () => {
                   </div>
                 </div>
 
+                {visibleTasks.length > 1 && (
+                  <div className="flex gap-0.5 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 transition-opacity">
+                    <button
+                      type="button"
+                      onClick={() => moveTo(task.id, index - 1)}
+                      aria-disabled={index === 0}
+                      className="rounded p-1 text-white/60 hover:text-white focus:outline-none focus:ring-2 focus:ring-white/50 aria-disabled:opacity-30 aria-disabled:cursor-not-allowed"
+                      aria-label={`Move ${task.title} up`}
+                      title="Move up (Alt+Arrow Up)"
+                    >
+                      <svg aria-hidden="true" className="h-4 w-4" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" d="m4.5 15.75 7.5-7.5 7.5 7.5" /></svg>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => moveTo(task.id, index + 1)}
+                      aria-disabled={index === visibleTasks.length - 1}
+                      className="rounded p-1 text-white/60 hover:text-white focus:outline-none focus:ring-2 focus:ring-white/50 aria-disabled:opacity-30 aria-disabled:cursor-not-allowed"
+                      aria-label={`Move ${task.title} down`}
+                      title="Move down (Alt+Arrow Down)"
+                    >
+                      <svg aria-hidden="true" className="h-4 w-4" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" d="m19.5 8.25-7.5 7.5-7.5-7.5" /></svg>
+                    </button>
+                  </div>
+                )}
+
                 <button
                     onClick={() => deleteTask(task.id)}
                     className="text-white/20 hover:text-(--danger-text-strong) p-1 rounded transition-colors opacity-0 group-hover:opacity-100 focus:opacity-100 focus:text-(--danger-text-strong) focus:outline-none focus:ring-2 focus:ring-white/50"
@@ -288,6 +456,10 @@ export const TaskBoard = () => {
                     </svg>
                 </button>
             </div>
+          </div>
+          {dropAtEnd && index === visibleTasks.length - 1 && (
+            <div aria-hidden="true" className="mt-2 h-0.5 rounded-full bg-white/80" />
+          )}
           </div>
         ))}
       </div>

@@ -6,7 +6,57 @@
  * @module event.service
  */
 
-import type { TimerMode } from '../types';
+import type { FocusMode, TimerMode } from '../types';
+
+/** A focus session given up before it finished (reset, skip, mode switch). */
+export interface AbandonedSessionEvent {
+  mode: FocusMode;
+  /** Seconds actually focused before giving up. */
+  focusedSeconds: number;
+  endedAt: number;
+  /** Whether commitment mode was on (the user confirmed giving up). */
+  commitment: boolean;
+}
+
+/** A Flow (count-up) session the user stopped. */
+export interface FlowCompleteEvent {
+  focusedSeconds: number;
+  /** Proposed break length in minutes (1/5 of the time, 2..30). */
+  breakMinutes: number;
+  /** Whether it counted as a completed pomodoro (>= one pomodoro duration). */
+  countedAsPomodoro: boolean;
+  endedAt: number;
+}
+
+/** A pomodoro that kept counting past 00:00 and was then finished. */
+export interface OverflowFinishedEvent {
+  /** Extra seconds counted after 00:00. */
+  overflowSeconds: number;
+  /** Planned duration plus overflow. */
+  focusedSeconds: number;
+  endedAt: number;
+}
+
+/** A session ended without completing (reset, mode switch or skip). */
+export interface SessionStopEvent {
+  mode: TimerMode;
+  at: number;
+  outcome: 'abandoned' | 'skipped';
+}
+
+/** A session ran to its end. `continues` is true when the next session auto-started. */
+export interface SessionCompleteEvent {
+  mode: TimerMode;
+  endedAt: number;
+  /** Mode of the session that follows. */
+  nextMode: TimerMode;
+  continues: boolean;
+  /**
+   * Seconds focused, when it differs from the mode's duration (Flow,
+   * overflow). Used when the session log has no in-progress entry.
+   */
+  durationSec?: number;
+}
 
 /**
  * Event type definitions for the application.
@@ -18,6 +68,19 @@ import type { TimerMode } from '../types';
 export interface PomoEvents {
   'timer:complete': TimerMode;
   'timer:tick': number;
+  // Focus features (overflow, Flow, commitment). `timer:complete` still fires
+  // once when a countdown reaches 00:00, also when overflow then starts.
+  'timer:abandoned': AbandonedSessionEvent;
+  'timer:flowComplete': FlowCompleteEvent;
+  'timer:overflowFinished': OverflowFinishedEvent;
+  /** The timer started or resumed a session (session log). */
+  'session:started': { mode: TimerMode; at: number };
+  /** The running session was paused (session log). */
+  'session:paused': { at: number };
+  /** Emitted once per completed session, after the store is updated (session log). */
+  'session:completed': SessionCompleteEvent;
+  /** A session was stopped before its end (session log). */
+  'session:stopped': SessionStopEvent;
 }
 
 /**

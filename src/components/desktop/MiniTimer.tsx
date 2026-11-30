@@ -16,6 +16,7 @@ const MODE_LABELS: Record<TimerMode, string> = {
   pomodoro: 'Focus',
   short: 'Short Break',
   long: 'Long Break',
+  flow: 'Flow',
 };
 
 const formatClock = (secs: number) =>

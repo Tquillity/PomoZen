@@ -1,4 +1,5 @@
 import { useTimeStore } from '../../store/useTimeStore';
+import { useSettingsStore } from '../../store/useSettingsStore';
 import { playClick } from '../../services/sound.service';
 import { cn } from '../../utils/cn';
 import {
@@ -7,6 +8,7 @@ import {
   getCurrentSessionProgress,
   getNextCycleLabel,
   getScheduleSegments,
+  clampLongBreakInterval,
 } from '../../utils/timerSchedule';
 
 export const ScheduleMeter = () => {
@@ -14,12 +16,16 @@ export const ScheduleMeter = () => {
   const pomodorosCompleted = useTimeStore((state) => state.pomodorosCompleted);
   const timeLeft = useTimeStore((state) => state.timeLeft);
   const resetCycle = useTimeStore((state) => state.resetCycle);
+  const perCycle = useSettingsStore((state) => clampLongBreakInterval(state.longBreakInterval));
 
-  const currentStep = getCurrentScheduleStep(mode, pomodorosCompleted);
+  // Flow is outside the fixed Pomodoro cycle (the timer shows its own caption).
+  if (mode === 'flow') return null;
+
+  const currentStep = getCurrentScheduleStep(mode, pomodorosCompleted, perCycle);
   const progress = getCurrentSessionProgress(mode, timeLeft);
-  const currentLabel = getCurrentCycleLabel(mode, pomodorosCompleted);
-  const nextLabel = getNextCycleLabel(mode, pomodorosCompleted);
-  const segments = getScheduleSegments();
+  const currentLabel = getCurrentCycleLabel(mode, pomodorosCompleted, perCycle);
+  const nextLabel = getNextCycleLabel(mode, pomodorosCompleted, perCycle);
+  const segments = getScheduleSegments(perCycle);
 
   const handleResetCycle = () => {
     playClick();
@@ -50,7 +56,11 @@ export const ScheduleMeter = () => {
         </p>
       </div>
 
-      <div className="flex gap-1 sm:gap-2" role="list" aria-label="Cycle steps">
+      <div
+        className={cn('flex', perCycle > 5 ? 'gap-0.5 sm:gap-1' : 'gap-1 sm:gap-2')}
+        role="list"
+        aria-label="Cycle steps"
+      >
         {segments.map((segment, index) => {
           const isComplete = index < currentStep;
           const isCurrent = index === currentStep;

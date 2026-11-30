@@ -1,6 +1,9 @@
 import { useTimeStore } from '../store/useTimeStore';
 import { useTaskStore } from '../store/useTaskStore';
 import { useSettingsStore } from '../store/useSettingsStore';
+import { compactSessions, useSessionStore } from '../store/useSessionStore';
+import { useTagStore } from '../store/useTagStore';
+import { sessionsToCsv } from '../utils/sessionCsv';
 import { BackupFileSchema, SettingsFileSchema } from '../utils/persistSchemas';
 import { createSafeStorage } from '../utils/storageWrapper';
 
@@ -11,17 +14,17 @@ export const IMPORT_BACKUP_KEY = 'pomozen-backup-before-import';
 const POMOZEN_KEY_PREFIXES = ['pomo-', 'pomozen'];
 
 export const IMPORT_CONFIRM_MESSAGE =
-  'Importing will replace your current tasks, history and settings. ' +
+  'Importing will replace your current tasks, history, session log, tags and settings. ' +
   'A backup of your current data is saved automatically first. Continue?';
 
-const downloadJSON = (data: unknown, filename: string) => {
+const downloadText = (contents: string, filename: string, mimeType: string) => {
   // desktop:start — native "Save as" dialog in the Tauri app (dead code on web).
   if (import.meta.env.MODE === 'desktop' && '__TAURI_INTERNALS__' in window) {
-    void import('./desktopFiles').then((m) => m.saveTextFileDesktop(filename, JSON.stringify(data, null, 2)));
+    void import('./desktopFiles').then((m) => m.saveTextFileDesktop(filename, contents));
     return;
   }
   // desktop:end
-  const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+  const blob = new Blob([contents], { type: mimeType });
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url;
@@ -32,11 +35,24 @@ const downloadJSON = (data: unknown, filename: string) => {
   }, 100);
 };
 
+const downloadJSON = (data: unknown, filename: string) =>
+  downloadText(JSON.stringify(data, null, 2), filename, 'application/json');
+
+/** Download the session log as CSV (spreadsheet friendly). */
+export const exportSessionsCsv = () => {
+  downloadText(
+    sessionsToCsv(useSessionStore.getState().sessions, useTagStore.getState().tags),
+    `pomozen-sessions-${new Date().toISOString().slice(0, 10)}.csv`,
+    'text/csv;charset=utf-8'
+  );
+};
+
 /** Snapshot of all user data in the backup-file format accepted by `importData`. */
 export const createBackupSnapshot = () => {
   const time = useTimeStore.getState();
   const tasks = useTaskStore.getState();
   const settings = useSettingsStore.getState();
+  const sessionLog = useSessionStore.getState();
   return {
     timeStore: {
       mode: time.mode,
@@ -64,8 +80,16 @@ export const createBackupSnapshot = () => {
       zenModeEnabled: settings.zenModeEnabled,
       presets: settings.presets,
     },
+    sessionStore: {
+      sessions: sessionLog.sessions,
+      current: sessionLog.current,
+      reflectionPromptEnabled: sessionLog.reflectionPromptEnabled,
+    },
+    tagStore: {
+      tags: useTagStore.getState().tags,
+    },
     timestamp: Date.now(),
-    version: 3,
+    version: 4,
   };
 };
 
@@ -180,7 +204,8 @@ export const importData = async (file: File): Promise<boolean> => {
       });
     }
 
-    const fallbackDuration = effectiveDurations[data.timeStore.mode] * 60;
+    const fallbackDuration =
+      data.timeStore.mode === 'flow' ? 0 : effectiveDurations[data.timeStore.mode] * 60;
 
     useTimeStore.setState({ 
       mode: data.timeStore.mode, 
@@ -191,6 +216,21 @@ export const importData = async (file: File): Promise<boolean> => {
       sessionEndAt: null
     });
     
+    if (data.tagStore) {
+      useTagStore.setState({ tags: data.tagStore.tags });
+    }
+
+    // Older backups (before v4) carry no session log: keep the current one.
+    if (data.sessionStore) {
+      useSessionStore.setState({
+        sessions: compactSessions(data.sessionStore.sessions),
+        reflectionPromptEnabled:
+          data.sessionStore.reflectionPromptEnabled ?? useSessionStore.getState().reflectionPromptEnabled,
+      });
+    }
+    // The timer was stopped above, so no session is in progress any more.
+    useSessionStore.setState({ current: null, pendingReflectionId: null });
+
     const importedActiveId = data.taskStore.activeTaskId ?? null;
     useTaskStore.setState({
       tasks: data.taskStore.tasks,

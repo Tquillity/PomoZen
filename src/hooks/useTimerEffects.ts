@@ -17,7 +17,10 @@ export const useTimerEffects = () => {
 
       // Desktop: Rust shows the native notification at the deadline.
       if (notificationsEnabled && !isTauriRuntime()) {
-        if (completedMode === 'pomodoro') {
+        if (typeof useTimeStore.getState().overflowStartedAt === 'number') {
+          // Overflow: the pomodoro is done but keeps counting until Finish.
+          sendNotification("Time's up!", 'Keep going if you are in the zone, then press Finish for your break.');
+        } else if (completedMode === 'pomodoro') {
           // The store emits after moving to the next session, so the current
           // mode is the upcoming break when one follows.
           const { mode, pomodorosCompleted } = useTimeStore.getState();

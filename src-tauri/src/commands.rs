@@ -71,11 +71,16 @@ pub async fn save_text_file(
     file_name: String,
     contents: String,
 ) -> Result<bool, String> {
+    let (filter_name, extension) = if file_name.to_ascii_lowercase().ends_with(".csv") {
+        ("CSV", "csv")
+    } else {
+        ("JSON", "json")
+    };
     let picked = app
         .dialog()
         .file()
         .set_file_name(&file_name)
-        .add_filter("JSON", &["json"])
+        .add_filter(filter_name, &[extension])
         .blocking_save_file();
     let Some(path) = picked else {
         return Ok(false);

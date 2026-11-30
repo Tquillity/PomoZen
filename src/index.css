@@ -33,6 +33,38 @@
 
   /* Hover state for white buttons. */
   --button-light-hover: #f3f4f6;
+  /* Daily goal plant (calm, no "wilted" states). */
+  --plant-soil: rgba(0, 0, 0, 0.28);
+  --plant-pot: rgba(255, 255, 255, 0.22);
+  --plant-stem: #d9f2d0;
+  --plant-leaf: #b8e6a8;
+  --plant-leaf-soft: #e4f6dc;
+  --plant-bloom: #fff3c4;
+  --plant-bloom-center: #ffd36b;
+
+  /*
+   * Tag palette (fixed). Light tints so the swatches keep >= 3:1 non-text
+   * contrast against the dark translucent panels; tag names are always
+   * rendered in white text next to the swatch, never on it.
+   */
+  --tag-red: #fca5a5;
+  --tag-orange: #fdba74;
+  --tag-yellow: #fde047;
+  --tag-green: #86efac;
+  --tag-teal: #5eead4;
+  --tag-blue: #93c5fd;
+  --tag-purple: #c4b5fd;
+  --tag-pink: #f9a8d4;
+
+  /* Charts: heatmap intensity (0 = no focus) and bar fills. */
+  --chart-level-0: rgba(255, 255, 255, 0.08);
+  --chart-level-1: rgba(255, 255, 255, 0.3);
+  --chart-level-2: rgba(255, 255, 255, 0.5);
+  --chart-level-3: rgba(255, 255, 255, 0.75);
+  --chart-level-4: #ffffff;
+  --chart-bar: rgba(255, 255, 255, 0.85);
+  --chart-bar-muted: rgba(255, 255, 255, 0.35);
+  --chart-track: rgba(255, 255, 255, 0.08);
 }
 
 body {
@@ -249,5 +281,41 @@ body {
 
   .app-footer {
     padding-bottom: 0.5rem;
+  }
+}
+
+/* Break coaching: box breathing (4 s in, hold, out, hold; 4 rounds). */
+@keyframes breathe-orb {
+  0% { transform: scale(0.55); }
+  25%, 50% { transform: scale(1); }
+  75%, 100% { transform: scale(0.55); }
+}
+@keyframes breathe-cue-1 { 0%, 24% { opacity: 1; } 25%, 100% { opacity: 0; } }
+@keyframes breathe-cue-2 { 0%, 24% { opacity: 0; } 25%, 49% { opacity: 1; } 50%, 100% { opacity: 0; } }
+@keyframes breathe-cue-3 { 0%, 49% { opacity: 0; } 50%, 74% { opacity: 1; } 75%, 100% { opacity: 0; } }
+@keyframes breathe-cue-4 { 0%, 74% { opacity: 0; } 75%, 100% { opacity: 1; } }
+
+.breathe-orb {
+  animation: breathe-orb 16s linear 4;
+}
+.breathe-cue { opacity: 0; animation: 16s steps(1, end) 4; }
+.breathe-cue-1 { animation-name: breathe-cue-1; }
+.breathe-cue-2 { animation-name: breathe-cue-2; }
+.breathe-cue-3 { animation-name: breathe-cue-3; }
+.breathe-cue-4 { animation-name: breathe-cue-4; }
+
+.plant-part {
+  transition: opacity 600ms ease, transform 600ms ease;
+  transform-box: fill-box;
+  transform-origin: bottom center;
+}
+
+/* Static breathing guide and plant under reduced motion (no animationend). */
+@media (prefers-reduced-motion: reduce) {
+  .breathe-orb, .breathe-cue {
+    animation: none !important;
+  }
+  .plant-part {
+    transition: none !important;
   }
 }

@@ -1,5 +1,17 @@
 import { test, expect } from '@playwright/test';
 
+// Onboarding is desktop-only; mark it done anyway so a web change can't block the specs.
+test.beforeEach(async ({ page }) => {
+  await page.addInitScript(() => {
+    if (!localStorage.getItem('pomo-settings-storage')) {
+      localStorage.setItem(
+        'pomo-settings-storage',
+        JSON.stringify({ state: { onboarded: true }, version: 8 })
+      );
+    }
+  });
+});
+
 test.describe('Timer Functionality', () => {
   test.beforeEach(async ({ page }) => {
     await page.goto('/');

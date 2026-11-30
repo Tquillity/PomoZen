@@ -14,7 +14,9 @@
 
 import { z } from 'zod';
 
-export const TimerModeSchema = z.enum(['pomodoro', 'short', 'long']);
+import { DEFAULT_FLOW_COLOR } from './focusModes';
+
+export const TimerModeSchema = z.enum(['pomodoro', 'short', 'long', 'flow']);
 
 /** History keys are calendar days, formatted `YYYY-MM-DD`. */
 export const HistoryDateKeySchema = z.string().regex(/^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/);
@@ -34,6 +36,11 @@ export const TimeStoreSchema = z.object({
   isRunning: z.boolean().optional(),
   sessionEndAt: z.number().int().min(0).nullable().optional(),
   history: HistorySchema.optional(),
+  // v4: Flow mode and overflow (count-up) anchors.
+  overflowStartedAt: z.number().int().min(0).nullable().optional(),
+  flowStartedAt: z.number().int().min(0).nullable().optional(),
+  countUpSeconds: z.number().int().min(0).optional(),
+  breakReturnsToFlow: z.boolean().optional(),
 });
 
 export const TaskSchema = z.object({
@@ -42,11 +49,22 @@ export const TaskSchema = z.object({
   completed: z.boolean(),
   estPomodoros: z.number().int().min(1).max(1000),
   actPomodoros: z.number().int().min(0).max(10_000_000),
+  plannedFor: HistoryDateKeySchema.optional(),
+  carriedOver: z.boolean().optional(),
+  archived: z.boolean().optional(),
+  tagIds: z.array(z.string().min(1).max(100)).max(50).optional(),
 });
 
 export const TaskStoreSchema = z.object({
   tasks: z.array(TaskSchema).max(100_000),
   activeTaskId: z.string().nullable().optional(),
+});
+
+export const INTENTION_MAX_LENGTH = 140;
+
+export const IntentionStoreSchema = z.object({
+  draft: z.string().max(INTENTION_MAX_LENGTH).optional(),
+  currentIntention: z.string().max(INTENTION_MAX_LENGTH).nullable().optional(),
 });
 
 const DurationsSchema = z.object({
@@ -61,10 +79,20 @@ const ThemeColorsSchema = z.object({
   pomodoro: HexColorSchema,
   short: HexColorSchema,
   long: HexColorSchema,
+  // Added with Flow mode; older data and backups get the default.
+  flow: HexColorSchema.default(DEFAULT_FLOW_COLOR),
 });
 
 /** Keep in sync with `ZenTrack` in useSettingsStore. */
-export const ZenTrackSchema = z.enum(['rain', 'white_noise', 'forest']);
+export const ZenTrackSchema = z.enum(['rain', 'white_noise', 'forest', 'brown_noise', 'pink_noise']);
+
+/** Up to three layered ambient tracks, each with its own volume. */
+export const MAX_ZEN_LAYERS = 3;
+export const ZenLayerSchema = z.object({
+  track: ZenTrackSchema,
+  volume: z.number().min(0).max(1),
+});
+export const ZenLayersSchema = z.array(ZenLayerSchema).max(MAX_ZEN_LAYERS);
 const ZenStrategySchema = z.enum(['always', 'break_only']);
 
 export const PresetSchema = z.object({
@@ -76,6 +104,7 @@ export const PresetSchema = z.object({
     zenTrack: ZenTrackSchema,
     zenVolume: z.number().min(0).max(1),
     zenStrategy: ZenStrategySchema,
+    zenLayers: ZenLayersSchema.optional(),
   }),
 });
 
@@ -93,12 +122,72 @@ export const SettingsStoreSchema = z.object({
   notificationsEnabled: z.boolean().optional(),
   zenModeEnabled: z.boolean().optional(),
   presets: z.array(PresetSchema).max(500).optional(),
+  // v7: focus features, sound mixer, onboarding.
+  zenLayers: ZenLayersSchema.optional(),
+  overflowEnabled: z.boolean().optional(),
+  commitmentMode: z.boolean().optional(),
+  breakCoachingEnabled: z.boolean().optional(),
+  tickingEnabled: z.boolean().optional(),
+  onboarded: z.boolean().optional(),
+  longBreakInterval: z.number().int().min(2).max(8).optional(),
+  intentionPromptEnabled: z.boolean().optional(),
+});
+
+/** Upper bound for stored sessions; see SESSION_MAX_RECORDS in useSessionStore. */
+export const SESSION_SCHEMA_MAX = 100_000;
+
+export const SessionOutcomeSchema = z.enum(['completed', 'abandoned', 'skipped']);
+export const SessionRatingSchema = z.enum(['focused', 'so-so', 'distracted']);
+
+export const SessionRecordSchema = z.object({
+  id: z.string().min(1).max(100),
+  start: z.number().int().min(0),
+  end: z.number().int().min(0),
+  mode: TimerModeSchema,
+  durationSec: z.number().int().min(0).max(7 * 24 * 3600),
+  outcome: SessionOutcomeSchema,
+  taskId: z.string().max(100).optional(),
+  taskTitle: z.string().max(1000).optional(),
+  tagIds: z.array(z.string().min(1).max(100)).max(50).optional(),
+  rating: SessionRatingSchema.optional(),
+  note: z.string().max(2000).optional(),
+  manual: z.boolean().optional(),
+});
+
+/** The session in progress (not yet logged). */
+export const InProgressSessionSchema = z.object({
+  mode: TimerModeSchema,
+  startedAt: z.number().int().min(0),
+  accumulatedMs: z.number().int().min(0),
+  runningSince: z.number().int().min(0).nullable(),
+});
+
+export const SessionStoreSchema = z.object({
+  sessions: z.array(SessionRecordSchema).max(SESSION_SCHEMA_MAX),
+  current: InProgressSessionSchema.nullable().optional(),
+  reflectionPromptEnabled: z.boolean().optional(),
+});
+
+export const TagColorSchema = z.enum(['red', 'orange', 'yellow', 'green', 'teal', 'blue', 'purple', 'pink']);
+
+export const TagSchema = z.object({
+  id: z.string().min(1).max(100),
+  name: z.string().min(1).max(100),
+  color: TagColorSchema,
+});
+
+export const TagStoreSchema = z.object({
+  tags: z.array(TagSchema).max(500),
 });
 
 export const BackupFileSchema = z.object({
   timeStore: TimeStoreSchema,
   taskStore: TaskStoreSchema,
   settingsStore: SettingsStoreSchema.optional(),
+  /** Added in backup version 4. Older backups leave the current session log untouched. */
+  sessionStore: SessionStoreSchema.optional(),
+  /** Added in backup version 4. */
+  tagStore: TagStoreSchema.optional(),
   timestamp: z.number().optional(),
   version: z.number().optional(),
 });

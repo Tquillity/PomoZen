@@ -22,7 +22,7 @@ describe('useSettingsStore', () => {
     vi.clearAllMocks();
     useSettingsStore.setState({
       durations: { pomodoro: 25, short: 5, long: 15 },
-      themeColors: { pomodoro: '#a84b4b', short: '#2a7266', long: '#2c5578' },
+      themeColors: { pomodoro: '#a84b4b', short: '#2a7266', long: '#2c5578', flow: '#5b4a8a' },
       dailyGoalPomodoros: 8,
       autoStartBreaks: false,
       autoStartPomodoros: false,
@@ -66,7 +66,7 @@ describe('useSettingsStore', () => {
   describe('resetThemeColors', () => {
     it('should reset to default theme colors', () => {
       useSettingsStore.setState({
-        themeColors: { pomodoro: '#ff0000', short: '#00ff00', long: '#0000ff' }
+        themeColors: { pomodoro: '#ff0000', short: '#00ff00', long: '#0000ff', flow: '#123456' }
       });
       
       const { resetThemeColors } = useSettingsStore.getState();
@@ -75,7 +75,8 @@ describe('useSettingsStore', () => {
       expect(useSettingsStore.getState().themeColors).toEqual({
         pomodoro: '#a84b4b',
         short: '#2a7266',
-        long: '#2c5578'
+        long: '#2c5578',
+        flow: '#5b4a8a'
       });
     });
   });
@@ -192,7 +193,7 @@ describe('useSettingsStore', () => {
     it('should reset to factory defaults', () => {
       useSettingsStore.setState({
         durations: { pomodoro: 30, short: 10, long: 20 },
-        themeColors: { pomodoro: '#ff0000', short: '#00ff00', long: '#0000ff' },
+        themeColors: { pomodoro: '#ff0000', short: '#00ff00', long: '#0000ff', flow: '#123456' },
         zenTrack: 'forest',
         zenVolume: 0.8,
         zenStrategy: 'break_only',
@@ -211,7 +212,8 @@ describe('useSettingsStore', () => {
       expect(state.themeColors).toEqual({
         pomodoro: '#a84b4b',
         short: '#2a7266',
-        long: '#2c5578'
+        long: '#2c5578',
+        flow: '#5b4a8a'
       });
       expect(state.zenTrack).toBe('rain');
       expect(state.zenVolume).toBe(0.5);
@@ -270,7 +272,11 @@ describe('useSettingsStore', () => {
     it('replaces legacy default colours with the AA-compliant defaults', () => {
       expect(
         migrateLegacyThemeColors({ pomodoro: '#C15C5C', short: '#52a89a', long: '#2c5578' })
-      ).toEqual(DEFAULT_THEME_COLORS);
+      ).toEqual({
+        pomodoro: DEFAULT_THEME_COLORS.pomodoro,
+        short: DEFAULT_THEME_COLORS.short,
+        long: DEFAULT_THEME_COLORS.long,
+      });
     });
 
     it('leaves customised colours alone', () => {

@@ -1,95 +1,66 @@
 import { useEffect, useRef } from 'react';
 import { useSettingsStore } from '../../store/useSettingsStore';
-import { useTimeStore } from '../../store/useTimeStore';
 import type { ZenTrack } from '../../store/useSettingsStore';
+import { useTimeStore } from '../../store/useTimeStore';
+import { ZEN_TRACK_SOURCES } from '../../services/sound.service';
+import { isFocusMode } from '../../types';
+import { useFocusTicking } from '../../hooks/useFocusTicking';
 
-const TRACKS: Record<ZenTrack, string> = {
-  rain: '/sounds/rain.mp3',
-  forest: '/sounds/forest.mp3',
-  white_noise: '/sounds/white_noise.mp3'
-};
-
+/**
+ * Plays the ambient mix: up to three looping tracks, each with its own volume.
+ * Renders nothing; audio only starts once the first click unlocked audio.
+ */
 export const ZenPlayer = () => {
   const zenModeEnabled = useSettingsStore(state => state.zenModeEnabled);
-  const zenTrack = useSettingsStore(state => state.zenTrack);
-  const zenVolume = useSettingsStore(state => state.zenVolume);
+  const zenLayers = useSettingsStore(state => state.zenLayers);
   const zenStrategy = useSettingsStore(state => state.zenStrategy);
   const isAudioUnlocked = useSettingsStore(state => state.isAudioUnlocked);
   const mode = useTimeStore(state => state.mode);
-  const audioRef = useRef<HTMLAudioElement | null>(null);
-  const playPromiseRef = useRef<Promise<void> | null>(null);
+  useFocusTicking();
+  const playersRef = useRef<Map<ZenTrack, HTMLAudioElement>>(new Map());
+
+  const shouldPlay = isAudioUnlocked && zenModeEnabled && (
+    zenStrategy === 'always' || !isFocusMode(mode)
+  );
 
   useEffect(() => {
-    const audio = new Audio();
-    audio.loop = true;
-    audioRef.current = audio;
+    const players = playersRef.current;
+    const wanted = new Set(zenLayers.map((layer) => layer.track));
 
-    return () => {
-      if (playPromiseRef.current) {
-        playPromiseRef.current.then(() => {
-          audio.pause();
-        }).catch(() => {
-          audio.pause();
-        });
+    players.forEach((audio, track) => {
+      if (!wanted.has(track)) {
+        audio.pause();
+        audio.src = '';
+        players.delete(track);
+      }
+    });
+
+    zenLayers.forEach(({ track, volume }) => {
+      let audio = players.get(track);
+      if (!audio) {
+        audio = new Audio(ZEN_TRACK_SOURCES[track]);
+        audio.loop = true;
+        players.set(track, audio);
+      }
+      audio.volume = volume;
+      if (shouldPlay) {
+        audio.play().catch(() => {});
       } else {
         audio.pause();
       }
-      audio.src = '';
-      audio.load();
-      audioRef.current = null;
-      playPromiseRef.current = null;
+    });
+  }, [zenLayers, shouldPlay]);
+
+  useEffect(() => {
+    const players = playersRef.current;
+    return () => {
+      players.forEach((audio) => {
+        audio.pause();
+        audio.src = '';
+      });
+      players.clear();
     };
   }, []);
-
-  useEffect(() => {
-    const audio = audioRef.current;
-    if (!audio) return;
-
-    const targetSrc = TRACKS[zenTrack];
-
-    if (!audio.src || !audio.src.endsWith(targetSrc)) {
-        audio.src = targetSrc;
-        audio.load();
-    }
-
-    const shouldPlay = isAudioUnlocked && zenModeEnabled && (
-        zenStrategy === 'always' ||
-        (zenStrategy === 'break_only' && mode !== 'pomodoro')
-    );
-
-    if (shouldPlay) {
-      if (playPromiseRef.current) {
-        playPromiseRef.current.then(() => {
-          playPromiseRef.current = audio.play();
-          playPromiseRef.current?.catch(() => {});
-        }).catch(() => {
-          playPromiseRef.current = audio.play();
-          playPromiseRef.current?.catch(() => {});
-        });
-      } else {
-        playPromiseRef.current = audio.play();
-        playPromiseRef.current?.catch(() => {});
-      }
-    } else {
-      if (playPromiseRef.current) {
-        playPromiseRef.current.then(() => {
-          audio.pause();
-          playPromiseRef.current = null;
-        }).catch(() => {
-          audio.pause();
-          playPromiseRef.current = null;
-        });
-      } else {
-        audio.pause();
-      }
-    }
-  }, [zenModeEnabled, zenTrack, zenStrategy, mode, isAudioUnlocked]);
-
-  useEffect(() => {
-    if (audioRef.current) {
-      audioRef.current.volume = zenVolume;
-    }
-  }, [zenVolume]);
 
   return null;
 };
