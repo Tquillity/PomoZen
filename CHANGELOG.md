@@ -8,6 +8,13 @@ workflow copies the section for each version into the GitHub release and into
 the update notes the app shows before it installs an update, so every release
 needs a section here.
 
+## [1.6.2] - 2026-11-30
+
+### Added
+- Every break idea now has its own icon on the break card, from squats and
+  box breathing to watering the plants. All 60 are drawn in the same style as
+  the category icons.
+
 ## [1.6.1] - 2026-11-30
 
 ### Added
