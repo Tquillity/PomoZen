@@ -1,12 +1,14 @@
 import { useState, useRef, useEffect } from 'react';
 import { createPortal } from 'react-dom';
+import { useShallow } from 'zustand/react/shallow';
 import { useSettingsStore } from '../../store/useSettingsStore';
 import type { ZenTrack } from '../../store/useSettingsStore';
-import { useTimeStore } from '../../store/useTimeStore';
 import { cn } from '../../utils/cn';
+import { getContrastRatio, getReadableForeground, isReadableWithWhiteText } from '../../utils/themeUtils';
 import type { TimerMode } from '../../types';
 import { Modal } from '../common/Modal';
 import { exportSettingsOnly, importSettingsOnly } from '../../services/storage.service';
+import { DesktopSettings } from './DesktopSettings';
 
 interface SettingsModalProps {
   isOpen: boolean;
@@ -45,9 +47,39 @@ export const SettingsModal = ({ isOpen, onClose }: SettingsModalProps) => {
     deletePreset,
     loadPreset,
     loadFactoryDefaults
-  } = useSettingsStore();
+  } = useSettingsStore(useShallow((state) => ({
+    durations: state.durations,
+    themeColors: state.themeColors,
+    dailyGoalPomodoros: state.dailyGoalPomodoros,
+    autoStartBreaks: state.autoStartBreaks,
+    autoStartPomodoros: state.autoStartPomodoros,
+    soundEnabled: state.soundEnabled,
+    notificationsEnabled: state.notificationsEnabled,
+    isFocusMode: state.isFocusMode,
+    zenModeEnabled: state.zenModeEnabled,
+    zenTrack: state.zenTrack,
+    zenVolume: state.zenVolume,
+    zenStrategy: state.zenStrategy,
+    presets: state.presets,
+    updateDuration: state.updateDuration,
+    setDailyGoalPomodoros: state.setDailyGoalPomodoros,
+    setThemeColor: state.setThemeColor,
+    resetThemeColors: state.resetThemeColors,
+    toggleAutoStartBreaks: state.toggleAutoStartBreaks,
+    toggleAutoStartPomodoros: state.toggleAutoStartPomodoros,
+    toggleSound: state.toggleSound,
+    toggleNotifications: state.toggleNotifications,
+    toggleFocusMode: state.toggleFocusMode,
+    toggleZenMode: state.toggleZenMode,
+    setZenTrack: state.setZenTrack,
+    setZenVolume: state.setZenVolume,
+    setZenStrategy: state.setZenStrategy,
+    addPreset: state.addPreset,
+    deletePreset: state.deletePreset,
+    loadPreset: state.loadPreset,
+    loadFactoryDefaults: state.loadFactoryDefaults,
+  })));
 
-  const resetTimer = useTimeStore(state => state.resetTimer);
   const [presetName, setPresetName] = useState('');
   const settingsFileInputRef = useRef<HTMLInputElement>(null);
   const clearCacheButtonRef = useRef<HTMLButtonElement>(null);
@@ -58,7 +90,6 @@ export const SettingsModal = ({ isOpen, onClose }: SettingsModalProps) => {
   const handleDurationChange = (mode: TimerMode, value: number) => {
     const minutes = Math.min(60, Math.max(1, value));
     updateDuration(mode, minutes);
-    resetTimer();
   };
 
   const handleDailyGoalChange = (value: number) => {
@@ -162,7 +193,7 @@ export const SettingsModal = ({ isOpen, onClose }: SettingsModalProps) => {
               <h3 className="app-modal-section-title">Theme Colors</h3>
               <button
                 onClick={resetThemeColors}
-                className="text-[11px] uppercase tracking-[0.14em] text-white/50 underline hover:text-white transition-colors"
+                className="text-[11px] uppercase tracking-[0.14em] text-white/80 underline hover:text-white transition-colors"
                 title="Reset theme colors"
               >
                 Reset Defaults
@@ -179,9 +210,19 @@ export const SettingsModal = ({ isOpen, onClose }: SettingsModalProps) => {
                       type="color"
                       value={themeColors[mode]}
                       onChange={(e) => setThemeColor(mode, e.target.value)}
+                      aria-describedby={isReadableWithWhiteText(themeColors[mode]) ? undefined : `color-${mode}-warning`}
                       className="w-full h-10 rounded-xl cursor-pointer bg-transparent border border-white/10 p-1"
                     />
                   </div>
+                  {!isReadableWithWhiteText(themeColors[mode]) && (
+                    <p
+                      id={`color-${mode}-warning`}
+                      className="mt-1 rounded-md px-1.5 py-0.5 text-[11px] font-medium"
+                      style={{ backgroundColor: themeColors[mode], color: getReadableForeground(themeColors[mode]) }}
+                    >
+                      Low contrast: white text may be hard to read ({getContrastRatio(themeColors[mode], '#ffffff').toFixed(1)}:1, aim for 4.5:1).
+                    </p>
+                  )}
                 </div>
               ))}
             </div>
@@ -197,7 +238,7 @@ export const SettingsModal = ({ isOpen, onClose }: SettingsModalProps) => {
               onClick={toggleAutoStartBreaks}
               className={cn(
                 "w-12 h-6 rounded-full transition-colors relative cursor-pointer",
-                autoStartBreaks ? "bg-green-500" : "bg-gray-300"
+                autoStartBreaks ? "bg-(--toggle-on)" : "bg-(--toggle-off)"
               )}
               aria-pressed={autoStartBreaks}
               aria-label="Toggle Auto-start Breaks"
@@ -216,7 +257,7 @@ export const SettingsModal = ({ isOpen, onClose }: SettingsModalProps) => {
               onClick={toggleAutoStartPomodoros}
               className={cn(
                 "w-12 h-6 rounded-full transition-colors relative cursor-pointer",
-                autoStartPomodoros ? "bg-green-500" : "bg-gray-300"
+                autoStartPomodoros ? "bg-(--toggle-on)" : "bg-(--toggle-off)"
               )}
               aria-pressed={autoStartPomodoros}
               aria-label="Toggle Auto-start Focus Sessions"
@@ -235,7 +276,7 @@ export const SettingsModal = ({ isOpen, onClose }: SettingsModalProps) => {
               onClick={toggleSound}
               className={cn(
                 "w-12 h-6 rounded-full transition-colors relative cursor-pointer",
-                soundEnabled ? "bg-green-500" : "bg-white/30"
+                soundEnabled ? "bg-(--toggle-on)" : "bg-(--toggle-off)"
               )}
               aria-pressed={soundEnabled}
               aria-label="Toggle Sound"
@@ -254,7 +295,7 @@ export const SettingsModal = ({ isOpen, onClose }: SettingsModalProps) => {
               onClick={toggleNotifications}
               className={cn(
                 "w-12 h-6 rounded-full transition-colors relative cursor-pointer",
-                notificationsEnabled ? "bg-green-500" : "bg-gray-300"
+                notificationsEnabled ? "bg-(--toggle-on)" : "bg-(--toggle-off)"
               )}
               aria-pressed={notificationsEnabled}
               aria-label="Toggle Notifications"
@@ -285,7 +326,7 @@ export const SettingsModal = ({ isOpen, onClose }: SettingsModalProps) => {
               }}
               className={cn(
                 "w-12 h-6 rounded-full transition-colors relative cursor-pointer",
-                isFocusMode ? "bg-green-500" : "bg-gray-300"
+                isFocusMode ? "bg-(--toggle-on)" : "bg-(--toggle-off)"
               )}
               aria-pressed={isFocusMode}
               aria-label="Toggle Focus Mode (Fullscreen)"
@@ -309,7 +350,7 @@ export const SettingsModal = ({ isOpen, onClose }: SettingsModalProps) => {
               onClick={toggleZenMode}
               className={cn(
                 "w-12 h-6 rounded-full transition-colors relative cursor-pointer",
-                zenModeEnabled ? "bg-green-500" : "bg-gray-300"
+                zenModeEnabled ? "bg-(--toggle-on)" : "bg-(--toggle-off)"
               )}
               aria-pressed={zenModeEnabled}
               aria-label="Toggle Zen Mode"
@@ -378,6 +419,8 @@ export const SettingsModal = ({ isOpen, onClose }: SettingsModalProps) => {
           )}
         </div>
 
+        {import.meta.env.MODE === 'desktop' && <DesktopSettings />}
+
         {/* Presets & Data */}
         <div className="app-modal-section app-subsurface rounded-[24px] p-4 sm:p-5">
              <h3 className="app-modal-section-title">Presets & Data</h3>
@@ -415,8 +458,8 @@ export const SettingsModal = ({ isOpen, onClose }: SettingsModalProps) => {
                         <div key={p.id} className="flex justify-between items-center bg-white/5 p-2.5 rounded-xl hover:bg-white/10 transition-colors group">
                             <span className="text-sm text-white truncate">{p.name}</span>
                             <div className="flex gap-1 opacity-50 group-hover:opacity-100 transition-opacity">
-                                <button onClick={() => loadPreset(p.id)} className="text-xs bg-green-500/20 text-green-300 px-2 py-1 rounded-lg hover:bg-green-500/30">Load</button>
-                                <button onClick={() => deletePreset(p.id)} className="text-white/50 hover:text-red-400 px-1">
+                                <button onClick={() => loadPreset(p.id)} className="text-xs bg-(--success-bg-soft) text-(--success-text-soft) px-2 py-1 rounded-lg hover:bg-(--success-bg-soft-hover)">Load</button>
+                                <button onClick={() => deletePreset(p.id)} className="text-white/70 hover:text-(--danger-text-strong) px-1">
                                     <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor" className="w-4 h-4"><path strokeLinecap="round" strokeLinejoin="round" d="m14.74 9-.346 9m-4.788 0L9.26 9m9.968-3.21c.342.052.682.107 1.022.166m-1.022-.165L18.16 19.673a2.25 2.25 0 0 1-2.244 2.077H8.084a2.25 2.25 0 0 1-2.244-2.077L4.772 5.79m14.456 0a48.108 48.108 0 0 0-3.478-.397m-12 .562c.34-.059.68-.114 1.022-.165m0 0a48.11 48.11 0 0 1 3.478-.397m7.5 0v-.916c0-1.18-.91-2.164-2.09-2.201a51.964 51.964 0 0 0-3.32 0c-1.18.037-2.09 1.022-2.09 2.201v.916m7.5 0a48.667 48.667 0 0 0-7.5 0" /></svg>
                                 </button>
                             </div>
@@ -442,7 +485,7 @@ export const SettingsModal = ({ isOpen, onClose }: SettingsModalProps) => {
                 </label>
                 <button
                     onClick={loadFactoryDefaults}
-                    className="flex-1 bg-red-500/20 hover:bg-red-500/30 text-red-200 text-xs py-2.5 rounded-xl transition-colors"
+                    className="flex-1 bg-(--danger-bg-soft) hover:bg-(--danger-bg-soft-hover) text-(--danger-text) text-xs py-2.5 rounded-xl transition-colors"
                     title="Reset all settings"
                 >
                     Reset All
@@ -490,7 +533,7 @@ export const SettingsModal = ({ isOpen, onClose }: SettingsModalProps) => {
                     const { seedDevData } = await import('../../utils/devSeeder');
                     seedDevData();
                   }} 
-                  className="mt-2 w-full text-[10px] text-green-300/50 hover:text-green-300 uppercase tracking-widest transition-colors"
+                  className="mt-2 w-full text-[10px] text-(--success-text-soft)/80 hover:text-(--success-text-soft) uppercase tracking-widest transition-colors"
                 >
                   [DEV] Seed Dummy Data
                 </button>

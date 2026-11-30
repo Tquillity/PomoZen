@@ -50,6 +50,7 @@ describe('worker.service', () => {
   let setNextWorkerInstance: (inst: unknown | null) => void;
   let getWorker: () => unknown;
   let terminateWorker: () => void;
+  let onWorkerError: (listener: (error: unknown) => void) => () => void;
 
   beforeEach(async () => {
     vi.clearAllMocks();
@@ -64,6 +65,7 @@ describe('worker.service', () => {
     const mod = await import('../services/worker.service');
     getWorker = mod.getWorker;
     terminateWorker = mod.terminateWorker;
+    onWorkerError = mod.onWorkerError;
   });
 
   describe('getWorker', () => {
@@ -115,6 +117,60 @@ describe('worker.service', () => {
       getWorker();
       
       expect(workerCalls.length).toBe(2);
+    });
+  });
+
+  describe('crash handling', () => {
+    const crash = (mockWorker: ReturnType<typeof createMockWorker>) => {
+      const handler = mockWorker.addEventListener.mock.calls.find(([type]) => type === 'error')?.[1] as
+        | ((event: unknown) => void)
+        | undefined;
+      handler?.({ message: 'boom' });
+    };
+
+    it('terminates the dead worker, notifies listeners and recreates on next access', () => {
+      const mockWorker = createMockWorker();
+      setNextWorkerInstance(mockWorker);
+      const listener = vi.fn();
+      onWorkerError(listener);
+
+      getWorker();
+      crash(mockWorker);
+
+      expect(mockWorker.terminate).toHaveBeenCalled();
+      expect(listener).toHaveBeenCalledWith({ message: 'boom' });
+
+      setNextWorkerInstance(null);
+      getWorker();
+      expect(workerCalls.length).toBe(2);
+    });
+
+    it('ignores late errors from a worker that was already replaced', () => {
+      const oldWorker = createMockWorker();
+      setNextWorkerInstance(oldWorker);
+      const listener = vi.fn();
+      onWorkerError(listener);
+
+      getWorker();
+      terminateWorker();
+      setNextWorkerInstance(null);
+      getWorker();
+      crash(oldWorker);
+
+      expect(listener).not.toHaveBeenCalled();
+    });
+
+    it('stops notifying after unsubscribe', () => {
+      const mockWorker = createMockWorker();
+      setNextWorkerInstance(mockWorker);
+      const listener = vi.fn();
+      const unsubscribe = onWorkerError(listener);
+      unsubscribe();
+
+      getWorker();
+      crash(mockWorker);
+
+      expect(listener).not.toHaveBeenCalled();
     });
   });
 });

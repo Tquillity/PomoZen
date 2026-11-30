@@ -4,6 +4,7 @@ import { playAlarm, sendNotification } from '../services/sound.service';
 import { events } from '../services/event.service';
 import { useTimeStore } from '../store/useTimeStore';
 import { getScheduledBreakMode } from '../utils/timerSchedule';
+import { isTauriRuntime } from '../utils/platform';
 
 export const useTimerEffects = () => {
   useEffect(() => {
@@ -14,10 +15,14 @@ export const useTimerEffects = () => {
         playAlarm();
       }
 
-      if (notificationsEnabled) {
+      // Desktop: Rust shows the native notification at the deadline.
+      if (notificationsEnabled && !isTauriRuntime()) {
         if (completedMode === 'pomodoro') {
-          const pomodorosCompleted = useTimeStore.getState().pomodorosCompleted;
-          const nextBreakMode = getScheduledBreakMode(pomodorosCompleted);
+          // The store emits after moving to the next session, so the current
+          // mode is the upcoming break when one follows.
+          const { mode, pomodorosCompleted } = useTimeStore.getState();
+          const nextBreakMode =
+            mode === 'pomodoro' ? getScheduledBreakMode(pomodorosCompleted) : mode;
 
           sendNotification(
             'Break Time!',

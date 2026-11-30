@@ -10,7 +10,11 @@ const TRACKS: Record<ZenTrack, string> = {
 };
 
 export const ZenPlayer = () => {
-  const { zenModeEnabled, zenTrack, zenVolume, zenStrategy, isAudioUnlocked } = useSettingsStore();
+  const zenModeEnabled = useSettingsStore(state => state.zenModeEnabled);
+  const zenTrack = useSettingsStore(state => state.zenTrack);
+  const zenVolume = useSettingsStore(state => state.zenVolume);
+  const zenStrategy = useSettingsStore(state => state.zenStrategy);
+  const isAudioUnlocked = useSettingsStore(state => state.isAudioUnlocked);
   const mode = useTimeStore(state => state.mode);
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const playPromiseRef = useRef<Promise<void> | null>(null);

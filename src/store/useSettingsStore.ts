@@ -1,7 +1,8 @@
 import { create } from 'zustand';
-import { persist, createJSONStorage } from 'zustand/middleware';
+import { persist } from 'zustand/middleware';
 import type { TimerMode } from '../types';
-import { createSafeStorage } from '../utils/storageWrapper';
+import { SettingsStoreSchema } from '../utils/persistSchemas';
+import { createValidatedJSONStorage, isRecord, validatePersisted } from '../utils/persistence';
 
 export type ZenTrack = 'rain' | 'white_noise' | 'forest';
 
@@ -55,14 +56,112 @@ interface SettingsState {
   unlockAudio: () => void;
 }
 
-const DEFAULT_THEME_COLORS = {
+// Defaults keep >= 4.5:1 contrast against the white UI text (WCAG AA).
+export const DEFAULT_THEME_COLORS: Record<TimerMode, string> = {
+  pomodoro: '#a84b4b',
+  short: '#2a7266',
+  long: '#2c5578',
+};
+
+// Pre-v6 defaults, which failed AA with white text (4.2:1 and 2.8:1).
+const LEGACY_DEFAULT_THEME_COLORS: Record<TimerMode, string> = {
   pomodoro: '#c15c5c',
   short: '#52a89a',
   long: '#2c5578',
 };
 
+/**
+ * Swaps any colour still equal to a legacy default for the new default.
+ * Colours the user picked themselves are left untouched.
+ */
+export const migrateLegacyThemeColors = (
+  colors: Partial<Record<TimerMode, unknown>> | undefined
+): Partial<Record<TimerMode, unknown>> | undefined => {
+  if (!colors || typeof colors !== 'object') return colors;
+  const next = { ...colors };
+  (Object.keys(LEGACY_DEFAULT_THEME_COLORS) as TimerMode[]).forEach((mode) => {
+    const value = next[mode];
+    if (typeof value === 'string' && value.toLowerCase() === LEGACY_DEFAULT_THEME_COLORS[mode]) {
+      next[mode] = DEFAULT_THEME_COLORS[mode];
+    }
+  });
+  return next;
+};
+
 const DEFAULT_DURATIONS = { pomodoro: 25, short: 5, long: 15 };
 const DEFAULT_DAILY_GOAL = 8;
+
+export const SETTINGS_STORAGE_KEY = 'pomo-settings-storage';
+
+type PersistedSettingsState = Pick<
+  SettingsState,
+  | 'durations'
+  | 'themeColors'
+  | 'dailyGoalPomodoros'
+  | 'autoStartBreaks'
+  | 'autoStartPomodoros'
+  | 'soundEnabled'
+  | 'zenModeEnabled'
+  | 'zenTrack'
+  | 'zenVolume'
+  | 'zenStrategy'
+  | 'presets'
+  | 'notificationsEnabled'
+>;
+
+/** Shape of settings written by older app versions (all fields optional). */
+type LegacySettingsState = Partial<PersistedSettingsState> & {
+  savedPreset?: Preset['data'];
+  autoStart?: boolean;
+};
+
+/**
+ * Migrate persisted settings from older versions.
+ * The result is validated (and salvaged) by `merge` afterwards.
+ */
+export const migrateSettingsState = (
+  persistedState: unknown,
+  version: number
+): PersistedSettingsState => {
+  const state: LegacySettingsState = isRecord(persistedState)
+    ? (persistedState as LegacySettingsState)
+    : {};
+
+  let migratedState: LegacySettingsState = state;
+
+  if (version === 3) {
+    const { savedPreset, ...rest } = state;
+    migratedState = {
+      ...rest,
+      presets: savedPreset
+        ? [{ id: 'migrated-legacy-preset', name: 'My Saved Preset', data: savedPreset }]
+        : [],
+    };
+  } else if (version < 3) {
+    migratedState = { ...state, presets: [] };
+  }
+
+  if (version < 5) {
+    const { autoStart, ...rest } = migratedState;
+    const legacyAutoStart = autoStart ?? false;
+    migratedState = {
+      ...rest,
+      dailyGoalPomodoros: rest.dailyGoalPomodoros ?? DEFAULT_DAILY_GOAL,
+      autoStartBreaks: rest.autoStartBreaks ?? legacyAutoStart,
+      autoStartPomodoros: rest.autoStartPomodoros ?? legacyAutoStart,
+    };
+  }
+
+  if (version < 6 && migratedState.themeColors) {
+    migratedState = {
+      ...migratedState,
+      themeColors: migrateLegacyThemeColors(migratedState.themeColors) as typeof migratedState.themeColors,
+    };
+  }
+
+  // Missing fields are filled from current defaults by `merge`.
+  return migratedState as PersistedSettingsState;
+};
 
 export const useSettingsStore = create<SettingsState>()(
   persist(
@@ -171,12 +270,12 @@ export const useSettingsStore = create<SettingsState>()(
         }
       }
     }),
-    { 
-      name: 'pomo-settings-storage',
-      version: 5,
-      storage: createJSONStorage(() => createSafeStorage()),
-      partialize: (state) => ({ 
-        durations: state.durations, 
+    {
+      name: SETTINGS_STORAGE_KEY,
+      version: 6,
+      storage: createValidatedJSONStorage<PersistedSettingsState>(),
+      partialize: (state): PersistedSettingsState => ({
+        durations: state.durations,
         themeColors: state.themeColors,
         dailyGoalPomodoros: state.dailyGoalPomodoros,
         autoStartBreaks: state.autoStartBreaks,
@@ -187,47 +286,16 @@ export const useSettingsStore = create<SettingsState>()(
         zenVolume: state.zenVolume,
         zenStrategy: state.zenStrategy,
         presets: state.presets,
-        notificationsEnabled: state.notificationsEnabled 
+        notificationsEnabled: state.notificationsEnabled
       }),
-      migrate: (persistedState: unknown, version) => {
-          // eslint-disable-next-line @typescript-eslint/no-explicit-any
-          const state = persistedState as any;
-
-          let migratedState = state;
-
-          if (version === 3) {
-            const oldPreset = state.savedPreset;
-            const newPresets = [];
-            if (oldPreset) {
-              newPresets.push({
-                id: 'migrated-legacy-preset',
-                name: 'My Saved Preset',
-                data: oldPreset
-              });
-            }
-            migratedState = {
-              ...state,
-              presets: newPresets,
-              savedPreset: undefined
-            };
-          } else if (version < 3) {
-            migratedState = { ...state, presets: [] };
-          }
-
-          if (version < 5) {
-            const legacyAutoStart = migratedState.autoStart ?? false;
-            return {
-              ...migratedState,
-              dailyGoalPomodoros:
-                migratedState.dailyGoalPomodoros ?? DEFAULT_DAILY_GOAL,
-              autoStartBreaks:
-                migratedState.autoStartBreaks ?? legacyAutoStart,
-              autoStartPomodoros:
-                migratedState.autoStartPomodoros ?? legacyAutoStart,
-            };
-          }
-
-          return migratedState;
+      migrate: (persistedState: unknown, version: number): PersistedSettingsState =>
+        migrateSettingsState(persistedState, version),
+      merge: (persistedState, currentState) => {
+        const data = validatePersisted(SETTINGS_STORAGE_KEY, SettingsStoreSchema, persistedState);
+        if (!data) return currentState;
+        const { autoStart: _legacyAutoStart, ...rest } = data;
+        void _legacyAutoStart;
+        return { ...currentState, ...rest };
       }
     }
   )

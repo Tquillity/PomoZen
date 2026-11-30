@@ -1,11 +1,8 @@
-import { describe, it, expect, beforeEach, vi } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { renderHook } from '@testing-library/react';
 import { useKeyboardShortcuts } from '../hooks/useKeyboardShortcuts';
 import { useTimeStore } from '../store/useTimeStore';
 import { useSettingsStore } from '../store/useSettingsStore';
-
-vi.mock('../store/useTimeStore');
-vi.mock('../store/useSettingsStore');
 
 describe('useKeyboardShortcuts', () => {
   const mockStartTimer = vi.fn();
@@ -14,127 +11,152 @@ describe('useKeyboardShortcuts', () => {
   const mockToggleSound = vi.fn();
   const mockToggleFocusMode = vi.fn();
 
+  const press = (init: KeyboardEventInit) => {
+    const event = new KeyboardEvent('keydown', { cancelable: true, ...init });
+    window.dispatchEvent(event);
+    return event;
+  };
+
+  const mount = (el: HTMLElement) => {
+    document.body.appendChild(el);
+    return el;
+  };
+
   beforeEach(() => {
     vi.clearAllMocks();
-    
-    (useTimeStore as unknown as ReturnType<typeof vi.fn>).mockReturnValue({
+    useTimeStore.setState({
+      isRunning: false,
       startTimer: mockStartTimer,
       pauseTimer: mockPauseTimer,
       resetTimer: mockResetTimer,
-      isRunning: false
     });
-    
-    (useSettingsStore as unknown as ReturnType<typeof vi.fn>).mockReturnValue({
+    useSettingsStore.setState({
       toggleSound: mockToggleSound,
-      toggleFocusMode: mockToggleFocusMode
+      toggleFocusMode: mockToggleFocusMode,
     });
+  });
+
+  afterEach(() => {
+    document.body.innerHTML = '';
   });
 
   it('should start timer on space when not running', () => {
     renderHook(() => useKeyboardShortcuts());
-    
-    const event = new KeyboardEvent('keydown', { key: ' ' });
-    window.dispatchEvent(event);
-    
+    press({ key: ' ' });
     expect(mockStartTimer).toHaveBeenCalled();
   });
 
   it('should pause timer on space when running', () => {
-    (useTimeStore as unknown as ReturnType<typeof vi.fn>).mockReturnValue({
-      startTimer: mockStartTimer,
-      pauseTimer: mockPauseTimer,
-      resetTimer: mockResetTimer,
-      isRunning: true
-    });
-    
+    useTimeStore.setState({ isRunning: true });
     renderHook(() => useKeyboardShortcuts());
-    
-    const event = new KeyboardEvent('keydown', { key: ' ' });
-    window.dispatchEvent(event);
-    
+    press({ key: ' ' });
     expect(mockPauseTimer).toHaveBeenCalled();
+  });
+
+  it('reads the latest running state at key-press time', () => {
+    renderHook(() => useKeyboardShortcuts());
+    useTimeStore.setState({ isRunning: true });
+    press({ key: ' ' });
+    expect(mockPauseTimer).toHaveBeenCalled();
+    expect(mockStartTimer).not.toHaveBeenCalled();
   });
 
   it('should reset timer on r key', () => {
     renderHook(() => useKeyboardShortcuts());
-    
-    const event = new KeyboardEvent('keydown', { key: 'r' });
-    window.dispatchEvent(event);
-    
+    press({ key: 'r' });
     expect(mockResetTimer).toHaveBeenCalled();
   });
 
   it('should toggle sound on m key', () => {
     renderHook(() => useKeyboardShortcuts());
-    
-    const event = new KeyboardEvent('keydown', { key: 'm' });
-    window.dispatchEvent(event);
-    
+    press({ key: 'm' });
     expect(mockToggleSound).toHaveBeenCalled();
   });
 
   it('should toggle focus mode on f key', () => {
     renderHook(() => useKeyboardShortcuts());
-    
-    const event = new KeyboardEvent('keydown', { key: 'f' });
-    window.dispatchEvent(event);
-    
+    press({ key: 'F' });
     expect(mockToggleFocusMode).toHaveBeenCalled();
   });
 
   it('should ignore shortcuts when in input field', () => {
     renderHook(() => useKeyboardShortcuts());
-    
-    const input = document.createElement('input');
-    document.body.appendChild(input);
-    input.focus();
-    
-    const event = new KeyboardEvent('keydown', { key: ' ' });
-    window.dispatchEvent(event);
-    
+    mount(document.createElement('input')).focus();
+    press({ key: ' ' });
+    press({ key: 'r' });
     expect(mockStartTimer).not.toHaveBeenCalled();
-    
-    document.body.removeChild(input);
+    expect(mockResetTimer).not.toHaveBeenCalled();
   });
 
   it('should ignore shortcuts when in textarea', () => {
     renderHook(() => useKeyboardShortcuts());
-    
-    const textarea = document.createElement('textarea');
-    document.body.appendChild(textarea);
-    textarea.focus();
-    
-    const event = new KeyboardEvent('keydown', { key: 'r' });
-    window.dispatchEvent(event);
-    
+    mount(document.createElement('textarea')).focus();
+    press({ key: 'r' });
     expect(mockResetTimer).not.toHaveBeenCalled();
-    
-    document.body.removeChild(textarea);
   });
 
-  it('should ignore shortcuts when in button', () => {
+  it('lets a focused button handle Space and Enter natively', () => {
     renderHook(() => useKeyboardShortcuts());
-    
-    const button = document.createElement('button');
-    document.body.appendChild(button);
-    button.focus();
-    
-    const event = new KeyboardEvent('keydown', { key: ' ' });
-    window.dispatchEvent(event);
-    
+    mount(document.createElement('button')).focus();
+    const event = press({ key: ' ' });
+    press({ key: 'Enter' });
     expect(mockStartTimer).not.toHaveBeenCalled();
-    
-    document.body.removeChild(button);
+    expect(event.defaultPrevented).toBe(false);
+  });
+
+  it('keeps letter shortcuts working while a button has focus', () => {
+    renderHook(() => useKeyboardShortcuts());
+    mount(document.createElement('button')).focus();
+    press({ key: 'r' });
+    press({ key: 'm' });
+    press({ key: 'f' });
+    expect(mockResetTimer).toHaveBeenCalledTimes(1);
+    expect(mockToggleSound).toHaveBeenCalledTimes(1);
+    expect(mockToggleFocusMode).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    ['ctrlKey'],
+    ['metaKey'],
+    ['altKey'],
+  ] as const)('ignores shortcuts while %s is held', (modifier) => {
+    renderHook(() => useKeyboardShortcuts());
+    press({ key: 'r', [modifier]: true });
+    press({ key: 'f', [modifier]: true });
+    expect(mockResetTimer).not.toHaveBeenCalled();
+    expect(mockToggleFocusMode).not.toHaveBeenCalled();
+  });
+
+  it('ignores auto-repeated key events', () => {
+    renderHook(() => useKeyboardShortcuts());
+    press({ key: ' ', repeat: true });
+    press({ key: 'm', repeat: true });
+    expect(mockStartTimer).not.toHaveBeenCalled();
+    expect(mockToggleSound).not.toHaveBeenCalled();
+  });
+
+  it('ignores shortcuts while a modal dialog is open', () => {
+    renderHook(() => useKeyboardShortcuts());
+    const dialog = document.createElement('div');
+    dialog.setAttribute('role', 'dialog');
+    dialog.setAttribute('aria-modal', 'true');
+    mount(dialog);
+
+    press({ key: ' ' });
+    press({ key: 'r' });
+    expect(mockStartTimer).not.toHaveBeenCalled();
+    expect(mockResetTimer).not.toHaveBeenCalled();
+
+    dialog.remove();
+    press({ key: 'r' });
+    expect(mockResetTimer).toHaveBeenCalledTimes(1);
   });
 
   it('should cleanup event listener on unmount', () => {
     const removeSpy = vi.spyOn(window, 'removeEventListener');
     const { unmount } = renderHook(() => useKeyboardShortcuts());
-    
     unmount();
-    
     expect(removeSpy).toHaveBeenCalledWith('keydown', expect.any(Function));
-    
     removeSpy.mockRestore();
   });
 });

@@ -17,13 +17,13 @@ export const ColorPsychologyModal = ({ isOpen, onClose }: Props) => {
 
         <ul className="space-y-4">
           <li className="app-subsurface rounded-2xl p-4 sm:p-5">
-            <strong className="text-white">Pomodoro (Focus) - Soft warm red (#c15c5c)</strong>
+            <strong className="text-white">Pomodoro (Focus) - Soft warm red (#a84b4b)</strong>
             <p className="mt-2">
               Provides gentle arousal and urgency to overcome procrastination and enter flow, without the anxiety that bright red can trigger. Red is the traditional "tomato" color and increases attention to detail.
             </p>
           </li>
           <li className="app-subsurface rounded-2xl p-4 sm:p-5">
-            <strong className="text-white">Short Break - Refreshing mint-teal (#52a89a)</strong>
+            <strong className="text-white">Short Break - Refreshing mint-teal (#2a7266)</strong>
             <p className="mt-2">
               Quick emotional reset with nature and water associations. Green-blue hues are proven to reduce stress fastest and restore attention rapidly.
             </p>

@@ -1,126 +1,26 @@
-import { z } from 'zod';
 import { useTimeStore } from '../store/useTimeStore';
 import { useTaskStore } from '../store/useTaskStore';
 import { useSettingsStore } from '../store/useSettingsStore';
+import { BackupFileSchema, SettingsFileSchema } from '../utils/persistSchemas';
+import { createSafeStorage } from '../utils/storageWrapper';
 
-const TimerModeSchema = z.enum(['pomodoro', 'short', 'long']);
+/** localStorage key holding the automatic backup taken right before an import. */
+export const IMPORT_BACKUP_KEY = 'pomozen-backup-before-import';
 
-const TimeStoreSchema = z.object({
-  mode: TimerModeSchema,
-  pomodorosCompleted: z.number().int().min(0).max(10000),
-  timeLeft: z.number().int().min(0).optional(),
-  isRunning: z.boolean().optional(),
-  sessionEndAt: z.number().int().min(0).nullable().optional(),
-  history: z.record(z.string(), z.object({
-    pomodoro: z.number().int().min(0),
-    short: z.number().int().min(0),
-    long: z.number().int().min(0)
-  })).optional()
-});
+/** Prefixes of every localStorage key PomoZen owns (stores, backups, corrupt copies). */
+const POMOZEN_KEY_PREFIXES = ['pomo-', 'pomozen'];
 
-const TaskSchema = z.object({
-  id: z.string(),
-  title: z.string().max(100),
-  completed: z.boolean(),
-  estPomodoros: z.number().int().min(1).max(100),
-  actPomodoros: z.number().int().min(0).max(1000)
-});
-
-const TaskStoreSchema = z.object({
-  tasks: z.array(TaskSchema).max(1000),
-  activeTaskId: z.string().nullable().optional()
-});
-
-const SettingsStoreSchema = z.object({
-  durations: z.object({
-    pomodoro: z.number().int().min(1).max(60),
-    short: z.number().int().min(1).max(60),
-    long: z.number().int().min(1).max(60)
-  }).optional(),
-  themeColors: z.object({
-    pomodoro: z.string().regex(/^#[0-9A-Fa-f]{6}$/),
-    short: z.string().regex(/^#[0-9A-Fa-f]{6}$/),
-    long: z.string().regex(/^#[0-9A-Fa-f]{6}$/)
-  }).optional(),
-  zenTrack: z.enum(['rain', 'white_noise', 'forest']).optional(),
-  zenVolume: z.number().min(0).max(1).optional(),
-  zenStrategy: z.enum(['always', 'break_only']).optional(),
-  dailyGoalPomodoros: z.number().int().min(1).max(24).optional(),
-  autoStartBreaks: z.boolean().optional(),
-  autoStartPomodoros: z.boolean().optional(),
-  autoStart: z.boolean().optional(),
-  soundEnabled: z.boolean().optional(),
-  notificationsEnabled: z.boolean().optional(),
-  zenModeEnabled: z.boolean().optional(),
-  presets: z.array(z.object({
-    id: z.string(),
-    name: z.string().max(50),
-    data: z.object({
-      durations: z.object({
-        pomodoro: z.number().int().min(1).max(60),
-        short: z.number().int().min(1).max(60),
-        long: z.number().int().min(1).max(60)
-      }),
-      themeColors: z.object({
-        pomodoro: z.string().regex(/^#[0-9A-Fa-f]{6}$/),
-        short: z.string().regex(/^#[0-9A-Fa-f]{6}$/),
-        long: z.string().regex(/^#[0-9A-Fa-f]{6}$/)
-      }),
-      zenTrack: z.enum(['rain', 'white_noise', 'forest']),
-      zenVolume: z.number().min(0).max(1),
-      zenStrategy: z.enum(['always', 'break_only'])
-    })
-  })).max(50).optional()
-});
-
-const BackupFileSchema = z.object({
-  timeStore: TimeStoreSchema,
-  taskStore: TaskStoreSchema,
-  settingsStore: SettingsStoreSchema.optional(),
-  timestamp: z.number().optional(),
-  version: z.number().optional()
-});
-
-const SettingsFileSchema = z.object({
-  type: z.literal('pomozen_settings'),
-  durations: z.object({
-    pomodoro: z.number().int().min(1).max(60),
-    short: z.number().int().min(1).max(60),
-    long: z.number().int().min(1).max(60)
-  }),
-  themeColors: z.object({
-    pomodoro: z.string().regex(/^#[0-9A-Fa-f]{6}$/),
-    short: z.string().regex(/^#[0-9A-Fa-f]{6}$/),
-    long: z.string().regex(/^#[0-9A-Fa-f]{6}$/)
-  }),
-  zenTrack: z.enum(['rain', 'white_noise', 'forest']),
-  zenVolume: z.number().min(0).max(1),
-  zenStrategy: z.enum(['always', 'break_only']),
-  dailyGoalPomodoros: z.number().int().min(1).max(24).optional(),
-  autoStartBreaks: z.boolean().optional(),
-  autoStartPomodoros: z.boolean().optional(),
-  presets: z.array(z.object({
-    id: z.string(),
-    name: z.string().max(50),
-    data: z.object({
-      durations: z.object({
-        pomodoro: z.number().int().min(1).max(60),
-        short: z.number().int().min(1).max(60),
-        long: z.number().int().min(1).max(60)
-      }),
-      themeColors: z.object({
-        pomodoro: z.string().regex(/^#[0-9A-Fa-f]{6}$/),
-        short: z.string().regex(/^#[0-9A-Fa-f]{6}$/),
-        long: z.string().regex(/^#[0-9A-Fa-f]{6}$/)
-      }),
-      zenTrack: z.enum(['rain', 'white_noise', 'forest']),
-      zenVolume: z.number().min(0).max(1),
-      zenStrategy: z.enum(['always', 'break_only'])
-    })
-  })).max(50)
-});
+export const IMPORT_CONFIRM_MESSAGE =
+  'Importing will replace your current tasks, history and settings. ' +
+  'A backup of your current data is saved automatically first. Continue?';
 
 const downloadJSON = (data: unknown, filename: string) => {
+  // desktop:start — native "Save as" dialog in the Tauri app (dead code on web).
+  if (import.meta.env.MODE === 'desktop' && '__TAURI_INTERNALS__' in window) {
+    void import('./desktopFiles').then((m) => m.saveTextFileDesktop(filename, JSON.stringify(data, null, 2)));
+    return;
+  }
+  // desktop:end
   const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
@@ -132,15 +32,97 @@ const downloadJSON = (data: unknown, filename: string) => {
   }, 100);
 };
 
-export const exportData = () => {
-  const data = {
-    timeStore: useTimeStore.getState(),
-    taskStore: useTaskStore.getState(),
-    settingsStore: useSettingsStore.getState(),
+/** Snapshot of all user data in the backup-file format accepted by `importData`. */
+export const createBackupSnapshot = () => {
+  const time = useTimeStore.getState();
+  const tasks = useTaskStore.getState();
+  const settings = useSettingsStore.getState();
+  return {
+    timeStore: {
+      mode: time.mode,
+      pomodorosCompleted: time.pomodorosCompleted,
+      timeLeft: time.timeLeft,
+      isRunning: time.isRunning,
+      sessionEndAt: time.sessionEndAt,
+      history: time.history,
+    },
+    taskStore: {
+      tasks: tasks.tasks,
+      activeTaskId: tasks.activeTaskId,
+    },
+    settingsStore: {
+      durations: settings.durations,
+      themeColors: settings.themeColors,
+      zenTrack: settings.zenTrack,
+      zenVolume: settings.zenVolume,
+      zenStrategy: settings.zenStrategy,
+      dailyGoalPomodoros: settings.dailyGoalPomodoros,
+      autoStartBreaks: settings.autoStartBreaks,
+      autoStartPomodoros: settings.autoStartPomodoros,
+      soundEnabled: settings.soundEnabled,
+      notificationsEnabled: settings.notificationsEnabled,
+      zenModeEnabled: settings.zenModeEnabled,
+      presets: settings.presets,
+    },
     timestamp: Date.now(),
-    version: 3
+    version: 3,
   };
-  downloadJSON(data, `pomozen-backup-${new Date().toISOString().slice(0, 10)}.json`);
+};
+
+export const exportData = () => {
+  downloadJSON(
+    createBackupSnapshot(),
+    `pomozen-backup-${new Date().toISOString().slice(0, 10)}.json`
+  );
+};
+
+/**
+ * Collect the raw (unparsed) localStorage values of every PomoZen key.
+ * Works even when the stored JSON is corrupt, so it is safe to use from the
+ * error screen.
+ */
+export const collectRawPomozenData = (): Record<string, string> => {
+  const raw: Record<string, string> = {};
+  try {
+    for (let i = 0; i < localStorage.length; i += 1) {
+      const key = localStorage.key(i);
+      if (key && POMOZEN_KEY_PREFIXES.some((prefix) => key.startsWith(prefix))) {
+        const value = localStorage.getItem(key);
+        if (value !== null) {
+          raw[key] = value;
+        }
+      }
+    }
+  } catch {
+    // Storage unavailable: export whatever was collected.
+  }
+  return raw;
+};
+
+/** Download the raw localStorage data of all PomoZen keys as JSON. */
+export const exportRawLocalStorage = () => {
+  downloadJSON(
+    {
+      type: 'pomozen_raw_localstorage',
+      exportedAt: new Date().toISOString(),
+      data: collectRawPomozenData(),
+    },
+    `pomozen-raw-data-${new Date().toISOString().slice(0, 10)}.json`
+  );
+};
+
+class ImportBackupError extends Error {
+  constructor() {
+    super('Could not back up current data before import');
+  }
+}
+
+/** Store the current data under IMPORT_BACKUP_KEY. Returns false if it could not be saved. */
+const saveImportBackup = (): boolean => {
+  const storage = createSafeStorage();
+  const serialized = JSON.stringify(createBackupSnapshot());
+  storage.setItem(IMPORT_BACKUP_KEY, serialized);
+  return storage.getItem(IMPORT_BACKUP_KEY) === serialized;
 };
 
 export const importData = async (file: File): Promise<boolean> => {
@@ -154,6 +136,18 @@ export const importData = async (file: File): Promise<boolean> => {
     }
 
     const data = result.data;
+
+    if (!confirm(IMPORT_CONFIRM_MESSAGE)) {
+      return false;
+    }
+
+    if (!saveImportBackup()) {
+      throw new ImportBackupError();
+    }
+
+    // Stop the running session (and the worker) before replacing state, so
+    // no tick from the old session can touch the imported data.
+    useTimeStore.getState().pauseTimer();
 
     const currentSettings = useSettingsStore.getState();
     const currentDurations = currentSettings.durations;
@@ -197,16 +191,24 @@ export const importData = async (file: File): Promise<boolean> => {
       sessionEndAt: null
     });
     
-    useTaskStore.setState({ 
+    const importedActiveId = data.taskStore.activeTaskId ?? null;
+    useTaskStore.setState({
       tasks: data.taskStore.tasks,
-      activeTaskId: data.taskStore.activeTaskId ?? null
+      activeTaskId:
+        importedActiveId && data.taskStore.tasks.some((t) => t.id === importedActiveId)
+          ? importedActiveId
+          : null
     });
     
     return true;
-  } catch {
+  } catch (error) {
+    const message =
+      error instanceof ImportBackupError
+        ? 'Import cancelled: your current data could not be backed up first (storage may be full).'
+        : 'Failed to import file. It may be corrupt or invalid.';
     if (typeof window !== 'undefined') {
       window.dispatchEvent(new CustomEvent('storage-error', {
-        detail: { message: 'Failed to import file. It may be corrupt or invalid.' }
+        detail: { message }
       }));
     }
     return false;

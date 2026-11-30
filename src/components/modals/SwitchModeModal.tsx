@@ -46,7 +46,7 @@ export const SwitchModeModal = ({
         <button
           type="button"
           onClick={onConfirm}
-          className="px-4 py-2 rounded-lg bg-white text-(--theme-primary) font-semibold hover:bg-gray-100 transition-colors cursor-pointer"
+          className="px-4 py-2 rounded-lg bg-white text-(--theme-primary) font-semibold hover:bg-(--button-light-hover) transition-colors cursor-pointer"
         >
           Switch
         </button>

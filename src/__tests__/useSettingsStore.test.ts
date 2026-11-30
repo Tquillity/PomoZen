@@ -1,5 +1,9 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
-import { useSettingsStore } from '../store/useSettingsStore';
+import {
+  useSettingsStore,
+  DEFAULT_THEME_COLORS,
+  migrateLegacyThemeColors,
+} from '../store/useSettingsStore';
 
 // Mock Notification API
 const mockNotification = {
@@ -18,7 +22,7 @@ describe('useSettingsStore', () => {
     vi.clearAllMocks();
     useSettingsStore.setState({
       durations: { pomodoro: 25, short: 5, long: 15 },
-      themeColors: { pomodoro: '#c15c5c', short: '#52a89a', long: '#2c5578' },
+      themeColors: { pomodoro: '#a84b4b', short: '#2a7266', long: '#2c5578' },
       dailyGoalPomodoros: 8,
       autoStartBreaks: false,
       autoStartPomodoros: false,
@@ -69,8 +73,8 @@ describe('useSettingsStore', () => {
       resetThemeColors();
       
       expect(useSettingsStore.getState().themeColors).toEqual({
-        pomodoro: '#c15c5c',
-        short: '#52a89a',
+        pomodoro: '#a84b4b',
+        short: '#2a7266',
         long: '#2c5578'
       });
     });
@@ -205,8 +209,8 @@ describe('useSettingsStore', () => {
       const state = useSettingsStore.getState();
       expect(state.durations).toEqual({ pomodoro: 25, short: 5, long: 15 });
       expect(state.themeColors).toEqual({
-        pomodoro: '#c15c5c',
-        short: '#52a89a',
+        pomodoro: '#a84b4b',
+        short: '#2a7266',
         long: '#2c5578'
       });
       expect(state.zenTrack).toBe('rain');
@@ -259,6 +263,33 @@ describe('useSettingsStore', () => {
       unlockAudio();
       
       expect(useSettingsStore.getState().isAudioUnlocked).toBe(true);
+    });
+  });
+
+  describe('theme colour migration', () => {
+    it('replaces legacy default colours with the AA-compliant defaults', () => {
+      expect(
+        migrateLegacyThemeColors({ pomodoro: '#C15C5C', short: '#52a89a', long: '#2c5578' })
+      ).toEqual(DEFAULT_THEME_COLORS);
+    });
+
+    it('leaves customised colours alone', () => {
+      expect(
+        migrateLegacyThemeColors({ pomodoro: '#ff0000', short: '#52a89a', long: '#123456' })
+      ).toEqual({ pomodoro: '#ff0000', short: DEFAULT_THEME_COLORS.short, long: '#123456' });
+    });
+
+    it('runs from the persist migrate step for v5 state', () => {
+      const migrate = useSettingsStore.persist.getOptions().migrate!;
+      const result = migrate(
+        { themeColors: { pomodoro: '#c15c5c', short: '#00ff00', long: '#2c5578' } },
+        5
+      ) as { themeColors: Record<string, string> };
+      expect(result.themeColors).toEqual({
+        pomodoro: DEFAULT_THEME_COLORS.pomodoro,
+        short: '#00ff00',
+        long: '#2c5578',
+      });
     });
   });
 });
