@@ -173,8 +173,9 @@ function App() {
       <ZenPlayer />
 
       <main className="flex-1 w-full overflow-y-auto custom-scrollbar z-10">
-        <div className="app-shell mx-auto flex w-full max-w-5xl flex-col items-center gap-3 px-3 pb-4 pt-3 sm:gap-4 sm:px-4 sm:pt-6">
-          <div className="flex w-full justify-end">
+        <div className="app-shell mx-auto flex w-full max-w-5xl flex-col items-center gap-3 px-3 pb-4 pt-3 sm:gap-4 sm:px-4 sm:pt-6 xl:grid xl:h-full xl:max-w-[1760px] xl:grid-cols-[minmax(0,1fr)_minmax(560px,640px)_minmax(0,1fr)] xl:grid-rows-[auto_minmax(0,1fr)] xl:items-start xl:gap-x-10 xl:gap-y-4 xl:px-10 xl:pb-6">
+          {/* Wide screens (xl): goal | timer | tasks in three columns, no page scroll. */}
+          <div className="flex w-full justify-end xl:col-span-3">
             <div className="flex flex-wrap items-center justify-end gap-2">
               <div className="hidden lg:flex flex-wrap gap-2">
                 <button onClick={() => setIsColorPsychOpen(true)} className="bg-white/20 hover:bg-white/30 text-white text-xs sm:text-sm font-medium px-3 sm:px-4 py-2 rounded-full transition-colors cursor-pointer whitespace-nowrap">Color Psychology</button>
@@ -214,6 +215,7 @@ function App() {
             </div>
           </div>
 
+          <div className="flex w-full flex-col items-center gap-3 sm:gap-4 xl:col-start-2 xl:row-start-2 xl:self-center">
           <ModeSwitcher onDirtySwitch={handleDirtySwitch} />
           <ScheduleMeter />
           <TimerErrorBanner />
@@ -229,17 +231,18 @@ function App() {
           </div>
 
           <FocusExtras />
+          </div>
 
-          <div className="w-full flex justify-center shrink-0">
+          <div className="w-full flex justify-center shrink-0 xl:col-start-1 xl:row-start-2 xl:justify-end xl:self-center">
             <DailyGoalCard />
           </div>
 
-          <div className="w-full flex justify-center shrink-0 mb-4">
+          <div className="w-full flex justify-center shrink-0 mb-4 xl:col-start-3 xl:row-start-2 xl:mb-0 xl:h-full xl:min-h-0 xl:justify-start">
             <TaskBoard />
           </div>
 
           {SEOContent && (
-            <div className="shrink-0 w-full">
+            <div className="shrink-0 w-full xl:col-span-3">
               <Suspense fallback={null}>
                 <SEOContent />
               </Suspense>

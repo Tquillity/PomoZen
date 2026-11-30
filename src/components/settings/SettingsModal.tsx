@@ -11,6 +11,7 @@ import { PlannerSettings } from './PlannerSettings';
 import { exportSettingsOnly, importSettingsOnly } from '../../services/storage.service';
 import { DesktopSettings } from './DesktopSettings';
 import { DesktopBackupSettings } from './DesktopBackupSettings';
+import { DataSettings } from './DataSettings';
 import { BackupReminderSetting } from './BackupReminderSetting';
 import { FocusSettings } from './FocusSettings';
 import { SoundMixer } from '../sound/SoundMixer';
@@ -397,6 +398,8 @@ export const SettingsModal = ({ isOpen, onClose }: SettingsModalProps) => {
 
         {import.meta.env.MODE === 'desktop' && <DesktopSettings />}
         {import.meta.env.MODE === 'desktop' && <DesktopBackupSettings />}
+
+        <DataSettings />
 
         {/* Presets & Data */}
         <div className="app-modal-section app-subsurface rounded-[24px] p-4 sm:p-5">

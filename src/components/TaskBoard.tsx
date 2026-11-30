@@ -183,7 +183,7 @@ export const TaskBoard = () => {
   };
 
   return (
-    <div className="task-board app-surface w-full max-w-md p-4 sm:p-5 rounded-[28px] backdrop-blur-md flex flex-col relative transition-all">
+    <div className="task-board app-surface w-full max-w-md p-4 sm:p-5 rounded-[28px] backdrop-blur-md flex flex-col relative transition-all xl:max-h-full xl:min-h-0">
 
       {/* Header */}
       <div className="flex justify-between items-center mb-4 shrink-0 z-10">
@@ -306,7 +306,7 @@ export const TaskBoard = () => {
 
       {/* Task List */}
       <div
-        className="space-y-2"
+        className="space-y-2 xl:min-h-0 xl:flex-1 xl:overflow-y-auto xl:pr-1 custom-scrollbar"
         role={visibleTasks.length > 0 ? 'list' : undefined}
         aria-label={visibleTasks.length > 0 ? "Today's tasks" : undefined}
       >

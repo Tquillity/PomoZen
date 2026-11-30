@@ -8,6 +8,19 @@ workflow copies the section for each version into the GitHub release and into
 the update notes the app shows before it installs an update, so every release
 needs a section here.
 
+## [1.5.1] - 2026-11-30
+
+### Changed
+- On wide screens (1280 px and up) the main window uses three columns: daily
+  goal on the left, the timer in the middle and tasks on the right. Everything
+  fits on one screen, and a long task list scrolls inside its own card.
+- The bottom bar with the old "v1.1" label is gone.
+
+### Added
+- A "Your data" section in Settings with Export all data, Import data and the
+  real app version. This replaces the Export and Import buttons from the bottom
+  bar.
+
 ## [1.5.0] - 2026-11-30
 
 ### Added
