@@ -33,7 +33,8 @@ describe('guided routines', () => {
   it('places cues inside their step: halfway and five seconds before the end', () => {
     const plank = routineAsPattern(getGuidedRoutine('plank')!);
     const schedule = buildBreathSchedule(plank, 1, 10);
-    const firstHold = schedule.events.find((e) => e.kind === 'phase')!;
+    expect(schedule.events.find((e) => e.kind === 'phase')!.phase!.label).toBe('Get into position');
+    const firstHold = schedule.events.find((e) => e.clip === 'go')!;
     const halfway = schedule.events.find((e) => e.clip === 'halfway')!;
     const fiveLeft = schedule.events.find((e) => e.clip === 'five-left')!;
     expect(halfway.at - firstHold.at).toBe(15);
@@ -42,15 +43,22 @@ describe('guided routines', () => {
   });
 
   it('moves cues with the pace', () => {
-    const plank = withPace(routineAsPattern(getGuidedRoutine('plank')!), 1.5);
-    const schedule = buildBreathSchedule(plank, 1, 10);
-    const firstHold = schedule.events.find((e) => e.kind === 'phase')!;
+    const neck = withPace(routineAsPattern(getGuidedRoutine('neck-release')!), 1.5);
+    const schedule = buildBreathSchedule(neck, 1, 10);
+    const firstHold = schedule.events.find((e) => e.clip === 'right-side')!;
     expect(schedule.events.find((e) => e.clip === 'halfway')!.at - firstHold.at).toBe(22.5);
+  });
+
+  it('keeps holds the intro announces ("two holds of thirty seconds") at every pace', () => {
+    [0.75, 1.5].forEach((pace) => {
+      const plank = withPace(routineAsPattern(getGuidedRoutine('plank')!), pace);
+      expect(plank.phases.filter((p) => p.label === 'Hold').map((p) => p.seconds)).toEqual([30, 30]);
+    });
   });
 
   it('keeps fixed steps (like "Switch sides") at their length', () => {
     const neck = withPace(routineAsPattern(getGuidedRoutine('neck-release')!), 0.75);
-    expect(neck.phases.find((p) => p.label === 'Switch sides')!.seconds).toBe(3);
+    expect(neck.phases.find((p) => p.label === 'Switch sides')!.seconds).toBe(5);
   });
 });
 

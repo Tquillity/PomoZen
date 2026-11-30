@@ -254,7 +254,20 @@ export const routineAsPattern = (routine: GuidedRoutine): BreathPattern => ({
   introSeconds: routine.introSeconds,
   outro: routine.outro,
   fixedRounds: 1,
-  phases: routine.steps,
+  phases: routine.setupSeconds
+    ? [
+        {
+          label: 'Get into position',
+          seconds: routine.setupSeconds,
+          clip: null,
+          // Reps that start by lowering need a full circle to shrink from.
+          motion: routine.steps[0]?.motion === 'contract' ? 'expand' : 'still',
+          fixed: true,
+          timer: true,
+        },
+        ...routine.steps,
+      ]
+    : routine.steps,
   instructions: `${routine.name}. ${VOICE_CLIP_TEXT[routine.intro]}`,
 });
 
@@ -288,6 +301,15 @@ export const BREATH_PACES = [
 ] as const;
 
 export const DEFAULT_BREATH_PACE = 1;
+
+/** The same pace values, named for routines where pace changes how long steps last. */
+export const LENGTH_PACES = [
+  { value: 0.75, label: 'Shortest' },
+  { value: 0.875, label: 'Shorter' },
+  { value: 1, label: 'Normal' },
+  { value: 1.25, label: 'Longer' },
+  { value: 1.5, label: 'Longest' },
+] as const;
 export const MIN_BREATH_PACE = 0.75;
 export const MAX_BREATH_PACE = 1.5;
 
@@ -306,6 +328,12 @@ export const MIN_PHASE_SECONDS = 1;
 export const SILENT_MIN_SECONDS = 0.25;
 /** Pause a phase must leave after its voice clip before the next cue. */
 export const PHASE_GAP_SECONDS = 0.5;
+/** How far a clip may run past the end of its own phase into a silent one (a count into the lift of a rep). */
+export const CLIP_SPILL_SECONDS = 0.1;
+/** Phase lengths are rounded to this step (1/8 s keeps neighbouring paces distinct). */
+const PHASE_STEP = 8;
+const roundPhase = (seconds: number) => Math.round(seconds * PHASE_STEP) / PHASE_STEP;
+const ceilPhase = (seconds: number) => Math.ceil(seconds * PHASE_STEP - 1e-9) / PHASE_STEP;
 
 /**
  * Seconds a phase's clip can play before the next voice starts: the phase
@@ -323,7 +351,7 @@ export const clipWindowSeconds = (phases: readonly BreathPhase[], index: number)
 
 /**
  * Applies a pace (see BREATH_PACES) to a pattern: every phase is scaled by
- * the same factor, rounded to a quarter second. Phases marked `fixed` keep
+ * the same factor, rounded to an eighth of a second. Phases marked `fixed` keep
  * their length. A clip is never cut off by the next voice: if it needs
  * longer than its window (the phase plus the silent phases after it), its
  * phase is lengthened, so a slow voice stretches the step instead of
@@ -337,11 +365,17 @@ export const withPace = (
   const factor = clampBreathPace(pace);
   const phases: BreathPhase[] = pattern.phases.map((p) => ({
     ...p,
-    seconds: Math.max(p.fixed ? p.seconds : Math.round(p.seconds * factor * 4) / 4, SILENT_MIN_SECONDS),
+    seconds: Math.max(p.fixed ? p.seconds : roundPhase(p.seconds * factor), SILENT_MIN_SECONDS),
   }));
   phases.forEach((p, i) => {
     if (!p.clip) return;
-    const deficit = Math.ceil(minSeconds(p.clip) * 4) / 4 - clipWindowSeconds(phases, i);
+    const needed = ceilPhase(minSeconds(p.clip));
+    // The clip and its pause must fit before the next voice, and the clip may
+    // only spill a little into the next (silent) phase's opposite motion.
+    const deficit = Math.max(
+      needed - clipWindowSeconds(phases, i),
+      ceilPhase(needed - PHASE_GAP_SECONDS - CLIP_SPILL_SECONDS) - p.seconds
+    );
     if (deficit > 0) phases[i] = { ...p, seconds: p.seconds + deficit };
   });
   return { ...pattern, phases };

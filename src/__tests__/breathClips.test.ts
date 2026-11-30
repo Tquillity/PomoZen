@@ -10,7 +10,9 @@ import {
   clipsForPattern,
   PHASE_GAP_SECONDS,
   ROUTINE_PATTERNS,
+  CLIP_SPILL_SECONDS,
   clipWindowSeconds,
+  outroOf,
   planSession,
 } from '../utils/breathPatterns';
 
@@ -74,6 +76,11 @@ describe('breathing voice clips', () => {
       if (files.has(pattern.intro)) expect(durationOf(voice, pattern.intro)).toBeLessThan(15);
     });
     if (files.has('finish')) expect(durationOf(voice, 'finish')).toBeLessThan(5);
+    // The player gives the outro 5 s before the session ends.
+    ALL_PATTERNS.forEach((pattern) => {
+      const outro = outroOf(pattern);
+      if (files.has(outro)) expect(durationOf(voice, outro), `${voice}/${outro}`).toBeLessThan(4.8);
+    });
   });
 
   it.each(BREATH_VOICES.map((v) => v.id))('never lets one clip run into the next, at every pace (%s)', (voice) => {
@@ -87,6 +94,12 @@ describe('breathing voice clips', () => {
           const prev = voiced[i];
           const gap = event.at - prev.at - durationOf(voice, prev.clip!);
           if (gap < MIN_CLIP_GAP_SECONDS) overlaps.add(`${pattern.id} @${value}: ${prev.clip} -> ${event.clip} (${gap.toFixed(2)} s)`);
+        });
+        // A step's clip may only spill a little into the next (opposite) motion.
+        voiced.forEach((event) => {
+          if (event.kind !== 'phase' || !event.phase) return;
+          const spill = durationOf(voice, event.clip!) - event.phase.seconds;
+          if (spill > CLIP_SPILL_SECONDS + 0.01) overlaps.add(`${pattern.id} @${value}: ${event.clip} spills ${spill.toFixed(2)} s`);
         });
       });
     });

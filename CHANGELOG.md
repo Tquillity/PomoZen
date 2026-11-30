@@ -8,6 +8,25 @@ workflow copies the section for each version into the GitHub release and into
 the update notes the app shows before it installs an update, so every release
 needs a section here.
 
+## [1.8.0] - 2026-11-30
+
+### Added
+- Recorded voices (Kristen and Brian) for 31 guided break routines: squats,
+  push-ups, sit-ups, plank, lunges, glute bridges, calf raises, wall sit,
+  chair dips, jumping jacks and a mini circuit; desk stretches for the neck,
+  chin, shoulders, chest, spine, hips, wrists and hamstrings, plus cat-cow;
+  eye care (20-20-20, palming, blinking, near-far focus, eye circles); and
+  mindfulness (5-4-3-2-1 grounding, body scan, a mindful minute, kind wishes,
+  mindful tea or coffee, three good things). Choose "Guide me" on a break idea.
+- Every count, hold and stretch is timed with the circle and a ring, and a
+  pace or length choice is saved for each routine. Routines that start on the
+  floor or in a stance give you a few seconds to get into position.
+
+### Changed
+- Holds the voice announces (like "two holds of thirty seconds") always last
+  that long; the pace changes the rests instead.
+- Pace steps are finer, so each pace option feels different.
+
 ## [1.7.0] - 2026-11-30
 
 ### Added
