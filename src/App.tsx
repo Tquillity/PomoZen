@@ -5,6 +5,7 @@ import { TaskBoard } from './components/TaskBoard';
 import { Footer } from './components/layout/Footer';
 import { LayoutLockButton } from './components/layout/LayoutLockButton';
 import { MovableBlock } from './components/layout/MovableBlock';
+import { SnapGuides } from './components/layout/SnapGuides';
 import { DailyGoalCard } from './components/stats/DailyGoalCard';
 import { TimerDisplay } from './components/timer/TimerDisplay';
 import { TimerControls } from './components/timer/TimerControls';
@@ -196,6 +197,7 @@ function App() {
     <div className="h-screen w-full flex flex-col items-center transition-colors duration-500 relative overflow-hidden bg-(--theme-bg)">
 
       <VisualBell />
+      <SnapGuides />
       {UpdateBanner && <Suspense fallback={null}><UpdateBanner /></Suspense>}
       <SessionAnnouncer />
       <DataSafetyNotices />

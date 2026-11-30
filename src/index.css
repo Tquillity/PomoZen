@@ -13,6 +13,7 @@
 
   /* Status colours. Solid backgrounds keep >= 4.5:1 against white text. */
   --toast-bg: rgba(0, 0, 0, 0.8);
+  --snap-glow: rgba(255, 255, 255, 0.6);
   --danger-bg: #b91c1c;
   --danger-bg-strong: #7f1d1d;
   --danger-bg-soft: rgba(239, 68, 68, 0.15);

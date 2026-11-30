@@ -8,6 +8,15 @@ workflow copies the section for each version into the GitHub release and into
 the update notes the app shows before it installs an update, so every release
 needs a section here.
 
+## [1.6.1] - 2026-11-30
+
+### Added
+- Snap-to alignment when you move layout blocks. While you drag, a block snaps
+  to the centre of the window, to the edges and centres of the other blocks,
+  and to equal spacing between its neighbours. Guide lines show what it lined
+  up with, and spacing markers show the matching gaps in pixels.
+- Hold Alt while dragging to move a block freely without snapping.
+
 ## [1.6.0] - 2026-11-30
 
 ### Added
