@@ -1,17 +1,25 @@
 import { useState } from 'react';
 import { useSettingsStore } from '../../store/useSettingsStore';
 import { useTimeStore } from '../../store/useTimeStore';
-import { getBreakPrompt } from '../../utils/breakCoaching';
-import { BoxBreathing } from './BoxBreathing';
+import { getBreakCategoryInfo, getBreakIdea } from '../../utils/breakIdeas';
+import { BreakCategoryIcon } from './BreakCategoryIcon';
+import { BreakCategoryPicker } from './BreakCategoryPicker';
+import { GuidedBreathing } from './GuidedBreathing';
 
 interface BreakCoachCardProps {
   pomodorosCompleted: number;
+  isLongBreak: boolean;
 }
 
-const BreakCoachCard = ({ pomodorosCompleted }: BreakCoachCardProps) => {
+const BreakCoachCard = ({ pomodorosCompleted, isLongBreak }: BreakCoachCardProps) => {
+  const category = useSettingsStore((state) => state.breakIdeaCategory);
+  const setCategory = useSettingsStore((state) => state.setBreakIdeaCategory);
+  const setBreathPattern = useSettingsStore((state) => state.setBreathPattern);
   const [isDismissed, setIsDismissed] = useState(false);
   const [isBreathing, setIsBreathing] = useState(false);
-  const prompt = getBreakPrompt(pomodorosCompleted);
+  const [shuffle, setShuffle] = useState(0);
+  const idea = getBreakIdea(category, pomodorosCompleted + shuffle, isLongBreak);
+  const ideaCategory = getBreakCategoryInfo(idea.category);
 
   if (isDismissed) return null;
 
@@ -20,11 +28,16 @@ const BreakCoachCard = ({ pomodorosCompleted }: BreakCoachCardProps) => {
       aria-label="Break suggestion"
       className="app-surface w-full max-w-md rounded-[24px] p-4 backdrop-blur-md"
     >
-      <div className="flex items-start justify-between gap-3">
-        <div>
+      <div className="flex items-center justify-between gap-3">
+        <div className="flex items-center gap-2">
           <p className="app-eyebrow">Break idea</p>
-          <h2 className="mt-1 text-base font-bold text-white">{prompt.title}</h2>
-          <p className="app-body-copy mt-1 text-sm">{prompt.body}</p>
+          <BreakCategoryPicker
+            value={category}
+            onChange={(next) => {
+              setCategory(next);
+              setShuffle(0);
+            }}
+          />
         </div>
         <button
           type="button"
@@ -39,22 +52,65 @@ const BreakCoachCard = ({ pomodorosCompleted }: BreakCoachCardProps) => {
         </button>
       </div>
 
-      {isBreathing ? (
-        <BoxBreathing onClose={() => setIsBreathing(false)} />
-      ) : (
-        <button
-          type="button"
-          onClick={() => setIsBreathing(true)}
-          className="mt-3 rounded-lg bg-white/15 px-3 py-2 text-xs sm:text-sm font-semibold text-white hover:bg-white/25 cursor-pointer"
+      <div className="mt-3 flex items-start gap-3" aria-live="polite">
+        <span
+          className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-white/15 text-white"
+          title={ideaCategory.label}
         >
-          Breathe with me (1 min)
-        </button>
+          <BreakCategoryIcon category={idea.category} className="h-5 w-5" />
+        </span>
+        <div className="min-w-0 flex-1">
+          <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
+            <h2 className="text-base font-bold text-white">{idea.title}</h2>
+            <span className="rounded-full bg-white/15 px-2 py-0.5 text-xs font-semibold text-white">{idea.dose}</span>
+          </div>
+          {category === 'random' && <p className="sr-only">Category: {ideaCategory.label}</p>}
+          <p className="app-body-copy mt-1 text-sm">{idea.body}</p>
+          {idea.cues.length > 0 && !isBreathing && (
+            <details className="group mt-2">
+              <summary className="cursor-pointer text-xs font-semibold text-white/90 hover:text-white">
+                {idea.category === 'calisthenics' || idea.category === 'mobility' ? 'Form tips' : 'How to'}
+              </summary>
+              <ul className="mt-1.5 list-disc space-y-1 pl-5 text-sm text-white/90">
+                {idea.cues.map((cue) => (
+                  <li key={cue}>{cue}</li>
+                ))}
+              </ul>
+            </details>
+          )}
+        </div>
+      </div>
+
+      {isBreathing ? (
+        <GuidedBreathing onClose={() => setIsBreathing(false)} />
+      ) : (
+        <div className="mt-3 flex flex-wrap gap-2">
+          <button
+            type="button"
+            onClick={() => {
+              if (idea.guided) setBreathPattern(idea.guided);
+              setIsBreathing(true);
+            }}
+            className={`rounded-lg px-3 py-2 text-xs sm:text-sm font-semibold text-white cursor-pointer ${
+              idea.guided || category === 'breathwork' ? 'bg-white/25 hover:bg-white/35' : 'bg-white/15 hover:bg-white/25'
+            }`}
+          >
+            {idea.guided || category === 'breathwork' ? 'Start guided breathing' : 'Breathe with me'}
+          </button>
+          <button
+            type="button"
+            onClick={() => setShuffle((n) => n + 1)}
+            className="rounded-lg bg-white/10 px-3 py-2 text-xs sm:text-sm font-semibold text-white hover:bg-white/20 cursor-pointer"
+          >
+            Another idea
+          </button>
+        </div>
       )}
     </section>
   );
 };
 
-/** Gentle prompt at the start of each break (setting: break coaching). */
+/** Prompt at the start of each break (setting: break coaching). */
 export const BreakCoach = () => {
   const enabled = useSettingsStore((state) => state.breakCoachingEnabled);
   const mode = useTimeStore((state) => state.mode);
@@ -63,5 +119,11 @@ export const BreakCoach = () => {
   if (!enabled || (mode !== 'short' && mode !== 'long')) return null;
 
   // Keyed per break so a dismissed card comes back for the next break.
-  return <BreakCoachCard key={`${mode}-${pomodorosCompleted}`} pomodorosCompleted={pomodorosCompleted} />;
+  return (
+    <BreakCoachCard
+      key={`${mode}-${pomodorosCompleted}`}
+      pomodorosCompleted={pomodorosCompleted}
+      isLongBreak={mode === 'long'}
+    />
+  );
 };

@@ -95,12 +95,15 @@ export default defineConfig(({ mode }) => {
             handler: 'NetworkOnly',
           },
           {
-            urlPattern: ({ url }) => url.pathname.startsWith('/sounds/') && url.pathname.endsWith('.mp3'),
+            // Ambient loops in /sounds/ and hashed breathing voice clips in /assets/.
+            urlPattern: ({ url }) =>
+              (url.pathname.startsWith('/sounds/') || url.pathname.startsWith('/assets/')) &&
+              url.pathname.endsWith('.mp3'),
             handler: 'CacheFirst',
             options: {
               cacheName: 'pomozen-sounds-v2',
               expiration: {
-                maxEntries: 10,
+                maxEntries: 120,
                 maxAgeSeconds: 60 * 60 * 24 * 365
               },
               cacheableResponse: {

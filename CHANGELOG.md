@@ -8,6 +8,26 @@ workflow copies the section for each version into the GitHub release and into
 the update notes the app shows before it installs an update, so every release
 needs a section here.
 
+## [1.6.0] - 2026-11-30
+
+### Added
+- A much bigger break idea library: more than 60 ideas in 8 categories
+  (Calisthenics, Desk stretches, Breathwork, Mindfulness, Eye care, Walk &
+  fresh air, Water & posture and Home chores). Exercises come with a dose that
+  fits a break and form tips.
+- Pick the kind of ideas you want from a dropdown with icons on the break
+  card, or choose "Mix it up". Your choice is saved and also in Settings.
+- "Another idea" shows a different suggestion. Longer ideas only appear during
+  long breaks.
+- Guided breathing for 1 to 5 minutes with nine techniques: box, 4-7-8,
+  physiological sigh, coherent, longer exhale, energizing, alternate nostril,
+  triangle and humming bee breath. A voice guides every breath (female or
+  male), and an optional soft background pad swells and settles with your
+  breath, or one of the ambient sounds plays softly underneath.
+- Box breathing is voiced by two natural ElevenLabs voices (female and male),
+  bundled with the app so it works offline. The other techniques use your
+  system voice for now and get their recorded voices in coming updates.
+
 ## [1.5.1] - 2026-11-30
 
 ### Changed
