@@ -1,7 +1,8 @@
 import { fireEvent, render, screen } from '@testing-library/react';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { BreakCoach } from '../components/focus/BreakCoach';
+import * as breathClips from '../utils/breathClips';
 import { useSettingsStore } from '../store/useSettingsStore';
 import { useTimeStore } from '../store/useTimeStore';
 import { BREAK_IDEAS } from '../utils/breakIdeas';
@@ -60,7 +61,15 @@ describe('guided routine on the break card', () => {
     useTimeStore.setState({ mode: 'short', pomodorosCompleted: 0 });
   });
 
+  it('hides "Guide me" until the routine\'s voice clips are bundled', () => {
+    vi.spyOn(breathClips, 'hasBreathClips').mockReturnValue(false);
+    render(<BreakCoach />);
+    expect(screen.queryByRole('button', { name: /guide me/i })).not.toBeInTheDocument();
+    vi.restoreAllMocks();
+  });
+
   it('offers "Guide me", saves the pace per routine and starts', async () => {
+    vi.spyOn(breathClips, 'hasBreathClips').mockReturnValue(true);
     render(<BreakCoach />);
     fireEvent.click(screen.getByRole('button', { name: /guide me/i }));
     fireEvent.click(screen.getByRole('radio', { name: 'Slower' }));
