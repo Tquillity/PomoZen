@@ -20,6 +20,19 @@ describe('movable layout', () => {
   });
   afterEach(() => { vi.unstubAllGlobals(); vi.restoreAllMocks(); });
 
+  it('keeps saved positions after a reload when only some blocks moved', async () => {
+    localStorage.setItem(
+      'pomo-layout-storage',
+      JSON.stringify({ state: { locked: false, goalDocked: true, offsets: { right: { x: -40, y: 12 }, breakIdea: { x: 5, y: 6 } } }, version: 1 })
+    );
+    await useLayoutStore.persist.rehydrate();
+    expect(useLayoutStore.getState()).toMatchObject({
+      locked: false,
+      goalDocked: true,
+      offsets: { right: { x: -40, y: 12 }, breakIdea: { x: 5, y: 6 } },
+    });
+  });
+
   it('store: docking clears the goal offset and reset undocks', () => {
     const s = useLayoutStore.getState();
     s.setOffset('left', { x: 10.4, y: -20.6 });

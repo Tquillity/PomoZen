@@ -14,7 +14,7 @@ import type { SnapGuide } from '../utils/layoutSnap';
 
 export const LAYOUT_STORAGE_KEY = 'pomo-layout-storage';
 
-export type LayoutBlockId = 'header' | 'left' | 'center' | 'right';
+export type LayoutBlockId = 'header' | 'left' | 'center' | 'right' | 'breakIdea';
 
 export interface LayoutOffset {
   x: number;
