@@ -55,6 +55,8 @@ const CommandPaletteDialog = ({ handlers, onClose }: CommandPaletteDialogProps) 
   };
 
   useEffect(() => {
+    // StrictMode runs mount, cleanup, mount: reset so the real close restores.
+    restoredRef.current = false;
     triggerRef.current = document.activeElement as HTMLElement | null;
     const root = document.getElementById('root');
     root?.setAttribute('inert', '');

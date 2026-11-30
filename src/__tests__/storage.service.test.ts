@@ -24,7 +24,8 @@ vi.mock('../store/useSettingsStore', () => ({
       durations: { pomodoro: 25, short: 5, long: 15 }
     })),
     setState: vi.fn(),
-  }
+  },
+  normalizeZenLayers: (layers: unknown[]) => layers,
 }));
 
 // Polyfill File.prototype.text which is missing in jsdom
@@ -91,8 +92,37 @@ describe('storage.service', () => {
       timeLeft: 300,
       isRunning: false,
       history: {},
-      sessionEndAt: null
+      sessionEndAt: null,
+      countUpSeconds: 0,
+      flowStartedAt: null,
+      overflowStartedAt: null,
+      breakReturnsToFlow: false,
+      flowBreakProposal: null,
     });
+  });
+
+  it('keeps existing presets when the backup has none', async () => {
+    const existing = [{ id: 'p1', name: 'Deep' }];
+    const file = new File([JSON.stringify({
+      timeStore: { mode: 'pomodoro', pomodorosCompleted: 0, timeLeft: 1500, isRunning: false, history: {} },
+      taskStore: { tasks: [], activeTaskId: null },
+      settingsStore: { durations: { pomodoro: 25, short: 5, long: 15 } },
+    })], 'backup.json', { type: 'application/json' });
+    (useTimeStore.getState as ReturnType<typeof vi.fn>).mockReturnValue({
+      mode: 'pomodoro', pomodorosCompleted: 0, timeLeft: 1500, isRunning: false, history: {}, pauseTimer: vi.fn(),
+    });
+    (useTaskStore.getState as ReturnType<typeof vi.fn>).mockReturnValue({ tasks: [], activeTaskId: null });
+    const { useSettingsStore } = await import('../store/useSettingsStore');
+    useSettingsStore.getState = vi.fn().mockReturnValue({
+      durations: { pomodoro: 25, short: 5, long: 15 },
+      zenTrack: 'rain',
+      zenVolume: 0.5,
+      presets: existing,
+    });
+    useSettingsStore.setState = vi.fn();
+
+    expect(await importData(file)).toBe(true);
+    expect(useSettingsStore.setState).toHaveBeenCalledWith(expect.objectContaining({ presets: existing }));
   });
 
   it('does nothing when the user cancels the confirmation', async () => {

@@ -136,6 +136,44 @@ export const useDraggableBlock = (id: LayoutBlockId) => {
     return x >= r.left && x <= r.right && y >= r.top && y <= r.bottom;
   };
 
+  /** A cancelled pointer (OS gesture, palm rejection) drops the move. */
+  const cancelDrag = () => {
+    if (!dragRef.current) return;
+    dragRef.current = null;
+    setGuides([]);
+    setLive(null);
+  };
+
+  // A layout saved on a bigger screen can leave a block past the left or top
+  // edge of <main>, where scrolling can't reach it. Pull it back in on mount
+  // and whenever the window size changes.
+  useEffect(() => {
+    if (!wide) return;
+    const reclamp = () => {
+      if (dragRef.current) return;
+      const el = blockRef.current;
+      const area = el?.closest('main');
+      if (!el || !area) return;
+      const current = useLayoutStore.getState().offsets[id];
+      if (!current) return;
+      const r = el.getBoundingClientRect();
+      const a = area.getBoundingClientRect();
+      const overLeft = a.left - area.scrollLeft - r.left;
+      const overTop = a.top - area.scrollTop - r.top;
+      if (overLeft <= 0.5 && overTop <= 0.5) return;
+      setOffset(id, {
+        x: current.x + Math.max(0, overLeft),
+        y: current.y + Math.max(0, overTop),
+      });
+    };
+    const frame = window.requestAnimationFrame(reclamp);
+    window.addEventListener('resize', reclamp);
+    return () => {
+      window.cancelAnimationFrame(frame);
+      window.removeEventListener('resize', reclamp);
+    };
+  }, [wide, id, setOffset]);
+
   const endDrag = (e: PointerEvent<HTMLElement>) => {
     if (!dragRef.current) return;
     dragRef.current = null;
@@ -176,7 +214,7 @@ export const useDraggableBlock = (id: LayoutBlockId) => {
       onPointerDown,
       onPointerMove,
       onPointerUp: endDrag,
-      onPointerCancel: endDrag,
+      onPointerCancel: cancelDrag,
       onKeyDown,
     },
   };

@@ -77,7 +77,8 @@ fn write_restore_file(app: &AppHandle, value: Option<&str>) {
             if let Some(dir) = path.parent() {
                 let _ = std::fs::create_dir_all(dir);
             }
-            let _ = std::fs::write(path, value);
+            // Atomic: a truncated restore file would leave banners disabled.
+            let _ = crate::datastore::atomic_write(&path, value.as_bytes());
         }
         None => {
             let _ = std::fs::remove_file(path);

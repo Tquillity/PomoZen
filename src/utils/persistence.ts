@@ -40,6 +40,7 @@ const CORRUPT_MARKER = '.corrupt-';
 
 /** Corrupt-value copies created since the app started and not yet shown. */
 let unseenCorruptBackups: string[] = [];
+let lastCorruptStamp = 0;
 
 /** Take (and forget) the corrupt-value copies created since the last call. */
 export const consumeNewCorruptBackups = (): string[] => {
@@ -98,12 +99,18 @@ export const backupCorruptValue = (key: string, raw?: string | null): string | n
     return null;
   }
 
-  let backupKey = getCorruptBackupKey(key);
-  // Two copies in the same millisecond must not overwrite each other.
-  for (let bump = 1; storage.getItem(backupKey) !== null && bump < 1000; bump += 1) {
-    backupKey = getCorruptBackupKey(key, Date.now() + bump);
-  }
+  // Strictly increasing stamps: copies made in the same millisecond must not
+  // overwrite each other, and a later copy must never sort before an earlier
+  // one (pruning keeps the highest stamps).
+  let stamp = Math.max(Date.now(), lastCorruptStamp + 1);
+  while (storage.getItem(getCorruptBackupKey(key, stamp)) !== null) stamp += 1;
+  lastCorruptStamp = stamp;
+  const backupKey = getCorruptBackupKey(key, stamp);
   storage.setItem(backupKey, value);
+  // setItem swallows quota errors; only report a copy that was really kept.
+  if (storage.getItem(backupKey) !== value) {
+    return null;
+  }
   pruneCorruptBackups(key);
 
   unseenCorruptBackups = [...unseenCorruptBackups.filter((k) => k !== backupKey), backupKey];

@@ -1,5 +1,4 @@
 import { useEffect, useRef } from 'react';
-import { useTimeStore } from '../store/useTimeStore';
 import { useSettingsStore } from '../store/useSettingsStore';
 import { useUIStore } from '../store/useUIStore';
 import { requestReset } from '../services/focusActions';
@@ -7,6 +6,7 @@ import {
   focusNewTaskInput,
   requestModeSwitch,
   skipToNext,
+  toggleTimer,
   type DirtySwitchHandler,
 } from '../services/command.service';
 import type { TimerMode } from '../types';
@@ -95,9 +95,8 @@ export const useKeyboardShortcuts = (options: KeyboardShortcutOptions = {}) => {
       switch (key) {
         case ' ': {
           e.preventDefault();
-          const { isRunning, startTimer, pauseTimer } = useTimeStore.getState();
-          if (isRunning) pauseTimer();
-          else startTimer();
+          // Same path as the Start button: unlocks audio on the first start.
+          toggleTimer();
           break;
         }
         case 'r':
