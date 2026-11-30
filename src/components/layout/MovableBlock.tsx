@@ -41,7 +41,7 @@ export const MovableBlock = ({ id, label, className, handle = 'top', actions, ch
           type="button"
           {...handleProps}
           aria-label={`Move ${label}. Drag, or use the arrow keys.`}
-          title={`Drag to move ${label}`}
+          title={`Drag to move ${label}. Snaps to alignment; hold Alt to move freely.`}
           className={clsx(
             'flex touch-none whitespace-nowrap items-center gap-1.5 rounded-full border border-white/25 bg-black/45 px-3 py-1 text-[11px] font-semibold uppercase tracking-[0.14em] text-white shadow-lg backdrop-blur-md',
             'focus:outline-none focus-visible:ring-2 focus-visible:ring-white/70',

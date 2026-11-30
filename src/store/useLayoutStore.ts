@@ -10,6 +10,7 @@ import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 import { LayoutStoreSchema } from '../utils/persistSchemas';
 import { createValidatedJSONStorage, validatePersisted } from '../utils/persistence';
+import type { SnapGuide } from '../utils/layoutSnap';
 
 export const LAYOUT_STORAGE_KEY = 'pomo-layout-storage';
 
@@ -29,6 +30,9 @@ interface LayoutState {
   toggleLocked: () => void;
   setOffset: (id: LayoutBlockId, offset: LayoutOffset) => void;
   setGoalDocked: (docked: boolean) => void;
+  /** Snap guides shown while a block is dragged (not persisted). */
+  guides: SnapGuide[];
+  setGuides: (guides: SnapGuide[]) => void;
   resetLayout: () => void;
 }
 
@@ -40,6 +44,8 @@ export const useLayoutStore = create<LayoutState>()(
       locked: true,
       goalDocked: false,
       offsets: {},
+      guides: [],
+      setGuides: (guides) => set({ guides }),
       setLocked: (locked) => set({ locked }),
       toggleLocked: () => set((s) => ({ locked: !s.locked })),
       setOffset: (id, offset) =>
