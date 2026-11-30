@@ -221,3 +221,15 @@ export const SettingsFileSchema = z.object({
   backupReminderEnabled: z.boolean().optional(),
   reflectionPromptEnabled: z.boolean().optional(),
 });
+
+/** Saved drag offset (px) of one movable layout block. */
+const LayoutOffsetSchema = z.object({
+  x: z.number().finite().min(-5000).max(5000),
+  y: z.number().finite().min(-5000).max(5000),
+});
+
+export const LayoutStoreSchema = z.object({
+  locked: z.boolean().optional(),
+  goalDocked: z.boolean().optional(),
+  offsets: z.record(z.enum(['header', 'left', 'center', 'right']), LayoutOffsetSchema).optional(),
+});

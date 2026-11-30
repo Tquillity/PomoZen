@@ -1,4 +1,5 @@
 /// <reference types="vitest" />
+import { readFileSync } from 'node:fs';
 import { rm } from 'node:fs/promises';
 import path from 'node:path';
 import type { Plugin } from 'vite';
@@ -148,7 +149,10 @@ export default defineConfig(({ mode }) => {
     })
   ];
 
+  const { version } = JSON.parse(readFileSync(path.resolve(__dirname, 'package.json'), 'utf8')) as { version: string };
+
   return {
+    define: { __APP_VERSION__: JSON.stringify(version) },
     // Fixed port so `tauri dev` can find the dev server.
     server: isDesktop ? { port: 5173, strictPort: true } : undefined,
     build: isDesktop ? { outDir: 'dist-desktop' } : undefined,

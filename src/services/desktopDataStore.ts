@@ -28,6 +28,7 @@ import { invoke } from '@tauri-apps/api/core';
 
 import { IMPORT_BACKUP_KEY, createBackupSnapshot } from './storage.service';
 import { useIntentionStore } from '../store/useIntentionStore';
+import { useLayoutStore } from '../store/useLayoutStore';
 import { useSessionStore } from '../store/useSessionStore';
 import { useSettingsStore } from '../store/useSettingsStore';
 import { useTagStore } from '../store/useTagStore';
@@ -60,6 +61,7 @@ const PERSISTED_STORES = {
   'pomo-sessions-storage': useSessionStore,
   'pomo-tags-storage': useTagStore,
   'pomo-intention-storage': useIntentionStore,
+  'pomo-layout-storage': useLayoutStore,
 } as const;
 
 /** Persisted store keys (`pomo-*-storage`) and the pre-import backup. */
