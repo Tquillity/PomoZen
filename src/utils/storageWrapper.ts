@@ -5,6 +5,27 @@ export const setStorageQuotaErrorHandler = (handler: () => void) => {
   quotaErrorHandler = handler;
 };
 
+/** Called after every successful write (`value`) or removal (`null`). */
+export type StorageWriteObserver = (key: string, value: string | null) => void;
+let writeObserver: StorageWriteObserver | null = null;
+
+/**
+ * Observe writes made through the safe storage. The desktop app uses it to
+ * mirror persisted stores to disk. Pass null to stop observing.
+ */
+export const setStorageWriteObserver = (observer: StorageWriteObserver | null) => {
+  writeObserver = observer;
+};
+
+const notifyWrite = (key: string, value: string | null) => {
+  if (!writeObserver) return;
+  try {
+    writeObserver(key, value);
+  } catch {
+    // An observer must never break a write.
+  }
+};
+
 class MemoryStorage implements Storage {
   private map = new Map<string, string>();
 
@@ -74,6 +95,7 @@ class SafeStorage implements Storage {
   setItem(key: string, value: string): void {
     try {
       this.storage.setItem(key, value);
+      notifyWrite(key, value);
     } catch (error) {
       const err = error as { code?: number; name?: string } | null;
       const isQuotaExceeded =
@@ -99,6 +121,7 @@ class SafeStorage implements Storage {
   removeItem(key: string): void {
     try {
       this.storage.removeItem(key);
+      notifyWrite(key, null);
     } catch {
       // Best effort: ignore unsupported APIs / storage errors.
     }

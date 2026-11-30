@@ -3,8 +3,12 @@ import { useTaskStore } from '../store/useTaskStore';
 import { useSettingsStore } from '../store/useSettingsStore';
 import { compactSessions, useSessionStore } from '../store/useSessionStore';
 import { useTagStore } from '../store/useTagStore';
+import { useIntentionStore } from '../store/useIntentionStore';
+import { normalizeZenLayers } from '../store/useSettingsStore';
+import { markBackupTaken } from '../utils/backupReminder';
 import { sessionsToCsv } from '../utils/sessionCsv';
 import { BackupFileSchema, SettingsFileSchema } from '../utils/persistSchemas';
+import type { ZenLayer } from '../store/useSettingsStore';
 import { createSafeStorage } from '../utils/storageWrapper';
 
 /** localStorage key holding the automatic backup taken right before an import. */
@@ -47,12 +51,43 @@ export const exportSessionsCsv = () => {
   );
 };
 
+/**
+ * Every user-facing setting, as written to backups and settings files.
+ * Device/runtime state (fullscreen, audio unlock) is left out.
+ */
+const pickExportableSettings = () => {
+  const settings = useSettingsStore.getState();
+  return {
+    durations: settings.durations,
+    themeColors: settings.themeColors,
+    zenTrack: settings.zenTrack,
+    zenVolume: settings.zenVolume,
+    zenStrategy: settings.zenStrategy,
+    zenLayers: settings.zenLayers,
+    dailyGoalPomodoros: settings.dailyGoalPomodoros,
+    autoStartBreaks: settings.autoStartBreaks,
+    autoStartPomodoros: settings.autoStartPomodoros,
+    soundEnabled: settings.soundEnabled,
+    notificationsEnabled: settings.notificationsEnabled,
+    zenModeEnabled: settings.zenModeEnabled,
+    overflowEnabled: settings.overflowEnabled,
+    commitmentMode: settings.commitmentMode,
+    breakCoachingEnabled: settings.breakCoachingEnabled,
+    tickingEnabled: settings.tickingEnabled,
+    onboarded: settings.onboarded,
+    longBreakInterval: settings.longBreakInterval,
+    intentionPromptEnabled: settings.intentionPromptEnabled,
+    backupReminderEnabled: settings.backupReminderEnabled,
+    presets: settings.presets,
+  };
+};
+
 /** Snapshot of all user data in the backup-file format accepted by `importData`. */
 export const createBackupSnapshot = () => {
   const time = useTimeStore.getState();
   const tasks = useTaskStore.getState();
-  const settings = useSettingsStore.getState();
   const sessionLog = useSessionStore.getState();
+  const intention = useIntentionStore.getState();
   return {
     timeStore: {
       mode: time.mode,
@@ -66,20 +101,7 @@ export const createBackupSnapshot = () => {
       tasks: tasks.tasks,
       activeTaskId: tasks.activeTaskId,
     },
-    settingsStore: {
-      durations: settings.durations,
-      themeColors: settings.themeColors,
-      zenTrack: settings.zenTrack,
-      zenVolume: settings.zenVolume,
-      zenStrategy: settings.zenStrategy,
-      dailyGoalPomodoros: settings.dailyGoalPomodoros,
-      autoStartBreaks: settings.autoStartBreaks,
-      autoStartPomodoros: settings.autoStartPomodoros,
-      soundEnabled: settings.soundEnabled,
-      notificationsEnabled: settings.notificationsEnabled,
-      zenModeEnabled: settings.zenModeEnabled,
-      presets: settings.presets,
-    },
+    settingsStore: pickExportableSettings(),
     sessionStore: {
       sessions: sessionLog.sessions,
       current: sessionLog.current,
@@ -88,12 +110,26 @@ export const createBackupSnapshot = () => {
     tagStore: {
       tags: useTagStore.getState().tags,
     },
+    intentionStore: {
+      draft: intention.draft,
+      currentIntention: intention.currentIntention,
+    },
     timestamp: Date.now(),
     version: 4,
   };
 };
 
+/** Imported mixer layers (or the legacy single track) with the mirrored primary fields. */
+const resolveZenLayers = (
+  layers: ZenLayer[] | undefined,
+  primary: ZenLayer
+): { zenLayers: ZenLayer[]; zenTrack: ZenLayer['track']; zenVolume: number } => {
+  const zenLayers = normalizeZenLayers(layers ?? [primary], primary);
+  return { zenLayers, zenTrack: zenLayers[0].track, zenVolume: zenLayers[0].volume };
+};
+
 export const exportData = () => {
+  markBackupTaken();
   downloadJSON(
     createBackupSnapshot(),
     `pomozen-backup-${new Date().toISOString().slice(0, 10)}.json`
@@ -141,17 +177,54 @@ class ImportBackupError extends Error {
   }
 }
 
-/** Store the current data under IMPORT_BACKUP_KEY. Returns false if it could not be saved. */
-const saveImportBackup = (): boolean => {
+/**
+ * Store the current data under IMPORT_BACKUP_KEY. Returns the saved JSON, or
+ * null if it could not be saved.
+ */
+const saveImportBackup = (): string | null => {
   const storage = createSafeStorage();
   const serialized = JSON.stringify(createBackupSnapshot());
   storage.setItem(IMPORT_BACKUP_KEY, serialized);
-  return storage.getItem(IMPORT_BACKUP_KEY) === serialized;
+  return storage.getItem(IMPORT_BACKUP_KEY) === serialized ? serialized : null;
+};
+
+/** Desktop: also keep the pre-import data as a file in the backups folder. */
+const savePreImportBackupFile = async (snapshot: string) => {
+  // desktop:start (dead code on web)
+  if (import.meta.env.MODE === 'desktop' && '__TAURI_INTERNALS__' in window) {
+    const { writeBackupFile, preImportBackupName } = await import('./desktopDataStore');
+    await writeBackupFile(preImportBackupName(Date.now()), snapshot, true);
+  }
+  // desktop:end
 };
 
 export const importData = async (file: File): Promise<boolean> => {
   try {
-    const text = await file.text();
+    return await importBackupText(await file.text());
+  } catch {
+    return reportImportError(new Error('unreadable file'));
+  }
+};
+
+const reportImportError = (error: unknown): false => {
+  const message =
+    error instanceof ImportBackupError
+      ? 'Import cancelled: your current data could not be backed up first (storage may be full).'
+      : 'Failed to import file. It may be corrupt or invalid.';
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(new CustomEvent('storage-error', {
+      detail: { message }
+    }));
+  }
+  return false;
+};
+
+/**
+ * Validate and import a full backup (JSON text). Asks for confirmation and
+ * saves the current data first; returns false when cancelled or invalid.
+ */
+export const importBackupText = async (text: string): Promise<boolean> => {
+  try {
     const parsed = JSON.parse(text);
     
     const result = BackupFileSchema.safeParse(parsed);
@@ -165,8 +238,14 @@ export const importData = async (file: File): Promise<boolean> => {
       return false;
     }
 
-    if (!saveImportBackup()) {
+    const preImport = saveImportBackup();
+    if (!preImport) {
       throw new ImportBackupError();
+    }
+    try {
+      await savePreImportBackupFile(preImport);
+    } catch {
+      // The localStorage copy above is the guaranteed one.
     }
 
     // Stop the running session (and the worker) before replacing state, so
@@ -180,11 +259,22 @@ export const importData = async (file: File): Promise<boolean> => {
     const effectiveDurations = importedDurations ?? currentDurations;
 
     if (data.settingsStore) {
+      const imported = data.settingsStore;
       useSettingsStore.setState({
         durations: effectiveDurations,
-        themeColors: data.settingsStore.themeColors ?? currentSettings.themeColors,
-        zenTrack: data.settingsStore.zenTrack ?? currentSettings.zenTrack,
-        zenVolume: data.settingsStore.zenVolume ?? currentSettings.zenVolume,
+        themeColors: imported.themeColors ?? currentSettings.themeColors,
+        ...resolveZenLayers(imported.zenLayers, {
+          track: imported.zenTrack ?? currentSettings.zenTrack,
+          volume: imported.zenVolume ?? currentSettings.zenVolume,
+        }),
+        overflowEnabled: imported.overflowEnabled ?? currentSettings.overflowEnabled,
+        commitmentMode: imported.commitmentMode ?? currentSettings.commitmentMode,
+        breakCoachingEnabled: imported.breakCoachingEnabled ?? currentSettings.breakCoachingEnabled,
+        tickingEnabled: imported.tickingEnabled ?? currentSettings.tickingEnabled,
+        onboarded: imported.onboarded ?? currentSettings.onboarded,
+        longBreakInterval: imported.longBreakInterval ?? currentSettings.longBreakInterval,
+        intentionPromptEnabled: imported.intentionPromptEnabled ?? currentSettings.intentionPromptEnabled,
+        backupReminderEnabled: imported.backupReminderEnabled ?? currentSettings.backupReminderEnabled,
         zenStrategy: data.settingsStore.zenStrategy ?? currentSettings.zenStrategy,
         presets: data.settingsStore.presets ?? [],
         dailyGoalPomodoros:
@@ -231,6 +321,17 @@ export const importData = async (file: File): Promise<boolean> => {
     // The timer was stopped above, so no session is in progress any more.
     useSessionStore.setState({ current: null, pendingReflectionId: null });
 
+    // No session is running after an import: an imported intention is
+    // offered again as the draft. Older backups keep the current draft.
+    if (data.intentionStore) {
+      useIntentionStore.setState({
+        currentIntention: null,
+        draft: data.intentionStore.currentIntention ?? data.intentionStore.draft ?? '',
+      });
+    } else {
+      useIntentionStore.getState().clearIntention(true);
+    }
+
     const importedActiveId = data.taskStore.activeTaskId ?? null;
     useTaskStore.setState({
       tasks: data.taskStore.tasks,
@@ -242,70 +343,67 @@ export const importData = async (file: File): Promise<boolean> => {
     
     return true;
   } catch (error) {
-    const message =
-      error instanceof ImportBackupError
-        ? 'Import cancelled: your current data could not be backed up first (storage may be full).'
-        : 'Failed to import file. It may be corrupt or invalid.';
-    if (typeof window !== 'undefined') {
-      window.dispatchEvent(new CustomEvent('storage-error', {
-        detail: { message }
-      }));
-    }
-    return false;
+    return reportImportError(error);
   }
 };
 
 export const exportSettingsOnly = () => {
-    const settings = useSettingsStore.getState();
-    const exportable = {
-        durations: settings.durations,
-        themeColors: settings.themeColors,
-        zenTrack: settings.zenTrack,
-        zenVolume: settings.zenVolume,
-        zenStrategy: settings.zenStrategy,
-        dailyGoalPomodoros: settings.dailyGoalPomodoros,
-        autoStartBreaks: settings.autoStartBreaks,
-        autoStartPomodoros: settings.autoStartPomodoros,
-        presets: settings.presets,
-        type: 'pomozen_settings' as const
-    };
-    downloadJSON(exportable, `pomozen-settings.json`);
+  const { onboarded: _onboarded, notificationsEnabled: _notifications, ...settings } =
+    pickExportableSettings();
+  void _onboarded;
+  void _notifications;
+  downloadJSON(
+    {
+      ...settings,
+      reflectionPromptEnabled: useSessionStore.getState().reflectionPromptEnabled,
+      type: 'pomozen_settings' as const,
+    },
+    `pomozen-settings.json`
+  );
 };
 
 export const importSettingsOnly = async (file: File): Promise<boolean> => {
-    try {
-        const text = await file.text();
-        const parsed = JSON.parse(text);
-        
-        const result = SettingsFileSchema.safeParse(parsed);
-        if (!result.success) {
-          throw new Error("Invalid settings file format");
-        }
+  try {
+    const text = await file.text();
+    const parsed = JSON.parse(text);
 
-        const data = result.data;
-        const currentSettings = useSettingsStore.getState();
-
-        useSettingsStore.setState({
-            durations: data.durations,
-            themeColors: data.themeColors,
-            zenTrack: data.zenTrack,
-            zenVolume: data.zenVolume,
-            zenStrategy: data.zenStrategy,
-            dailyGoalPomodoros:
-              data.dailyGoalPomodoros ?? currentSettings.dailyGoalPomodoros,
-            autoStartBreaks:
-              data.autoStartBreaks ?? currentSettings.autoStartBreaks,
-            autoStartPomodoros:
-              data.autoStartPomodoros ?? currentSettings.autoStartPomodoros,
-            presets: data.presets
-        });
-        return true;
-    } catch {
-        if (typeof window !== 'undefined') {
-          window.dispatchEvent(new CustomEvent('storage-error', {
-            detail: { message: 'Invalid settings file. It may be corrupt or invalid.' }
-          }));
-        }
-        return false;
+    const result = SettingsFileSchema.safeParse(parsed);
+    if (!result.success) {
+      throw new Error("Invalid settings file format");
     }
+
+    const data = result.data;
+    const current = useSettingsStore.getState();
+
+    useSettingsStore.setState({
+      durations: data.durations,
+      themeColors: data.themeColors,
+      ...resolveZenLayers(data.zenLayers, { track: data.zenTrack, volume: data.zenVolume }),
+      zenStrategy: data.zenStrategy,
+      dailyGoalPomodoros: data.dailyGoalPomodoros ?? current.dailyGoalPomodoros,
+      autoStartBreaks: data.autoStartBreaks ?? current.autoStartBreaks,
+      autoStartPomodoros: data.autoStartPomodoros ?? current.autoStartPomodoros,
+      soundEnabled: data.soundEnabled ?? current.soundEnabled,
+      zenModeEnabled: data.zenModeEnabled ?? current.zenModeEnabled,
+      overflowEnabled: data.overflowEnabled ?? current.overflowEnabled,
+      commitmentMode: data.commitmentMode ?? current.commitmentMode,
+      breakCoachingEnabled: data.breakCoachingEnabled ?? current.breakCoachingEnabled,
+      tickingEnabled: data.tickingEnabled ?? current.tickingEnabled,
+      longBreakInterval: data.longBreakInterval ?? current.longBreakInterval,
+      intentionPromptEnabled: data.intentionPromptEnabled ?? current.intentionPromptEnabled,
+      backupReminderEnabled: data.backupReminderEnabled ?? current.backupReminderEnabled,
+      presets: data.presets,
+    });
+    if (data.reflectionPromptEnabled !== undefined) {
+      useSessionStore.setState({ reflectionPromptEnabled: data.reflectionPromptEnabled });
+    }
+    return true;
+  } catch {
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(new CustomEvent('storage-error', {
+        detail: { message: 'Invalid settings file. It may be corrupt or invalid.' }
+      }));
+    }
+    return false;
+  }
 };

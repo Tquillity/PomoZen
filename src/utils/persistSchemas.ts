@@ -105,6 +105,7 @@ export const PresetSchema = z.object({
     zenVolume: z.number().min(0).max(1),
     zenStrategy: ZenStrategySchema,
     zenLayers: ZenLayersSchema.optional(),
+    longBreakInterval: z.number().int().min(2).max(8).optional(),
   }),
 });
 
@@ -131,6 +132,7 @@ export const SettingsStoreSchema = z.object({
   onboarded: z.boolean().optional(),
   longBreakInterval: z.number().int().min(2).max(8).optional(),
   intentionPromptEnabled: z.boolean().optional(),
+  backupReminderEnabled: z.boolean().optional(),
 });
 
 /** Upper bound for stored sessions; see SESSION_MAX_RECORDS in useSessionStore. */
@@ -188,6 +190,8 @@ export const BackupFileSchema = z.object({
   sessionStore: SessionStoreSchema.optional(),
   /** Added in backup version 4. */
   tagStore: TagStoreSchema.optional(),
+  /** Added later in version 4 (additive); older backups keep the current intention draft. */
+  intentionStore: IntentionStoreSchema.optional(),
   timestamp: z.number().optional(),
   version: z.number().optional(),
 });
@@ -203,4 +207,17 @@ export const SettingsFileSchema = z.object({
   autoStartBreaks: z.boolean().optional(),
   autoStartPomodoros: z.boolean().optional(),
   presets: z.array(PresetSchema).max(500),
+  // Added with the mixer / focus / planner features. Optional so older
+  // settings files still import; missing fields keep the current value.
+  zenLayers: ZenLayersSchema.optional(),
+  soundEnabled: z.boolean().optional(),
+  zenModeEnabled: z.boolean().optional(),
+  overflowEnabled: z.boolean().optional(),
+  commitmentMode: z.boolean().optional(),
+  breakCoachingEnabled: z.boolean().optional(),
+  tickingEnabled: z.boolean().optional(),
+  longBreakInterval: z.number().int().min(2).max(8).optional(),
+  intentionPromptEnabled: z.boolean().optional(),
+  backupReminderEnabled: z.boolean().optional(),
+  reflectionPromptEnabled: z.boolean().optional(),
 });

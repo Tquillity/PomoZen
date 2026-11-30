@@ -17,16 +17,26 @@ export class ErrorBoundary extends Component<Props, State> {
 
   handleFactoryReset = () => {
     if (confirm("This will wipe all data and reset the app. Are you sure?")) {
+      const keysToRemove = [
+        'pomo-settings-storage',
+        'pomo-time-storage',
+        'pomo-tasks-storage',
+      ];
       try {
-        const keysToRemove = [
-          'pomo-settings-storage',
-          'pomo-time-storage',
-          'pomo-tasks-storage',
-        ];
         keysToRemove.forEach((k) => localStorage.removeItem(k));
       } catch {
         // Best effort: ignore unsupported APIs / storage errors.
       }
+      // desktop:start — also drop the disk copies, or they would be restored
+      // on reload. The daily backups are kept. (Dead code on web.)
+      if (import.meta.env.MODE === 'desktop' && '__TAURI_INTERNALS__' in window) {
+        void import('../../services/desktopDataStore')
+          .then((m) => m.removeFromDisk(keysToRemove))
+          .catch(() => undefined)
+          .finally(() => window.location.reload());
+        return;
+      }
+      // desktop:end
       window.location.reload();
     }
   };

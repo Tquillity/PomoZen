@@ -1,5 +1,6 @@
 mod actions;
 mod commands;
+mod datastore;
 mod notify;
 mod power;
 mod shortcuts;
@@ -93,6 +94,13 @@ pub fn run() {
             commands::set_autostart,
             commands::open_external,
             commands::save_text_file,
+            datastore::datastore_read_all,
+            datastore::datastore_write,
+            datastore::datastore_remove,
+            datastore::backup_write,
+            datastore::backup_list,
+            datastore::backup_read,
+            datastore::open_backups_folder,
         ])
         .run(tauri::generate_context!())
         .expect("error while running PomoZen");
