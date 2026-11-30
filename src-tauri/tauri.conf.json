@@ -1,0 +1,67 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "PomoZen",
+  "mainBinaryName": "pomozen",
+  "version": "../package.json",
+  "identifier": "online.pomozen.desktop",
+  "build": {
+    "beforeDevCommand": "pnpm dev:desktop",
+    "devUrl": "http://localhost:5173",
+    "beforeBuildCommand": "pnpm build:desktop",
+    "frontendDist": "../dist-desktop"
+  },
+  "app": {
+    "withGlobalTauri": false,
+    "windows": [
+      {
+        "label": "main",
+        "title": "PomoZen",
+        "width": 1100,
+        "height": 820,
+        "minWidth": 380,
+        "minHeight": 560,
+        "center": true,
+        "resizable": true,
+        "useHttpsScheme": true
+      }
+    ],
+    "security": {
+      "csp": null
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": [
+      "nsis",
+      "msi",
+      "rpm",
+      "deb",
+      "appimage"
+    ],
+    "category": "Productivity",
+    "shortDescription": "Privacy-first Pomodoro timer",
+    "longDescription": "PomoZen is a privacy-first, offline Pomodoro timer with task tracking, statistics and ambient soundscapes. All data stays on your computer.",
+    "publisher": "Tquillity",
+    "homepage": "https://pomozen.online",
+    "copyright": "MIT License",
+    "icon": [
+      "icons/32x32.png",
+      "icons/128x128.png",
+      "icons/128x128@2x.png",
+      "icons/icon.icns",
+      "icons/icon.ico"
+    ],
+    "windows": {
+      "nsis": {
+        "installMode": "currentUser"
+      }
+    },
+    "linux": {
+      "rpm": {
+        "depends": [
+          "webkit2gtk4.1"
+        ]
+      }
+    }
+  }
+}

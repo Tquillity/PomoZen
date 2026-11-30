@@ -11,6 +11,7 @@ export const useFocusMode = () => {
           await document.exitFullscreen();
         }
       } catch {
+        // Best effort: ignore unsupported APIs / storage errors.
       }
     };
 

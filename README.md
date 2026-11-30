@@ -61,6 +61,39 @@ pnpm preview
 pnpm lint
 ```
 
+## Desktop App (Windows & Linux)
+
+PomoZen also ships as a native desktop app built with [Tauri 2](https://tauri.app). It wraps the same React code in the system webview (WebView2 on Windows, WebKitGTK on Linux). The desktop build is fully offline and private: no analytics, no ads, no service worker. All data stays in the app's local storage.
+
+### Download
+
+Grab the installer for your system from the [Releases](https://github.com/Tquillity/PomoZen/releases) page:
+
+| System | File | Install |
+|--------|------|---------|
+| Windows 10/11 | `PomoZen_x.y.z_x64-setup.exe` (or `.msi`) | Run the installer. The builds are not code-signed yet, so SmartScreen may ask you to click "More info → Run anyway". |
+| Fedora / RHEL | `PomoZen-x.y.z-1.x86_64.rpm` | `sudo dnf install ./PomoZen-x.y.z-1.x86_64.rpm` |
+| Other Linux | `.AppImage` or `.deb` | `chmod +x PomoZen*.AppImage && ./PomoZen*.AppImage` |
+
+### Building locally
+
+Requires [Rust](https://rustup.rs) and the [Tauri system dependencies](https://tauri.app/start/prerequisites/) (on Fedora: `sudo dnf install webkit2gtk4.1-devel openssl-devel curl wget file libappindicator-gtk3-devel librsvg2-devel rpm-build`).
+
+```bash
+pnpm desktop:dev     # Run the desktop app with hot reload
+pnpm desktop:build   # Build installers into src-tauri/target/release/bundle/
+```
+
+### Releasing
+
+Bump `version` in `package.json` (and `src-tauri/Cargo.toml`), then push a tag:
+
+```bash
+git tag v1.2.0 && git push origin v1.2.0
+```
+
+The **Desktop Release** workflow builds Windows (`.exe`, `.msi`) and Linux (`.rpm`, `.deb`, `.AppImage`) installers and attaches them to a draft GitHub Release. Review it and click **Publish**. You can also run the workflow manually from the Actions tab to get the installers as artifacts without making a release.
+
 ## Project Structure
 
 ```

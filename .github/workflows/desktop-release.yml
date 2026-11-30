@@ -1,0 +1,95 @@
+name: Desktop Release
+
+# Builds the PomoZen desktop app for Windows and Linux.
+#
+# - Push a tag like `v1.2.0` to build both platforms and attach the installers
+#   to a draft GitHub Release (review it, then click "Publish").
+# - Or run it manually from the Actions tab to just get the installers as
+#   workflow artifacts.
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: desktop-release-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Build (${{ matrix.name }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Windows
+            os: windows-latest
+            bundles: nsis,msi
+          - name: Linux
+            # Oldest supported Ubuntu keeps the AppImage compatible with older glibc.
+            os: ubuntu-22.04
+            bundles: rpm,deb,appimage
+    runs-on: ${{ matrix.os }}
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Linux build dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf rpm
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Enable Corepack
+        run: corepack enable
+
+      - name: Install Rust
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache Rust build
+        uses: swatinem/rust-cache@v2
+        with:
+          workspaces: './src-tauri -> target'
+
+      - name: Install Dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Build desktop app
+        uses: tauri-apps/tauri-action@v0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        with:
+          args: --bundles ${{ matrix.bundles }}
+          # Only create a release when a version tag was pushed.
+          tagName: ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || '' }}
+          releaseName: 'PomoZen ${{ github.ref_name }}'
+          releaseBody: |
+            Desktop installers for PomoZen.
+
+            - **Windows:** `PomoZen_x.y.z_x64-setup.exe` (recommended) or the `.msi`.
+            - **Fedora / RHEL:** `sudo dnf install ./PomoZen-x.y.z-1.x86_64.rpm`
+            - **Other Linux:** the `.AppImage` (make it executable and run it) or the `.deb`.
+          releaseDraft: true
+          prerelease: false
+
+      - name: Upload installers
+        uses: actions/upload-artifact@v4
+        with:
+          name: PomoZen-${{ matrix.name }}
+          if-no-files-found: error
+          path: |
+            src-tauri/target/release/bundle/nsis/*.exe
+            src-tauri/target/release/bundle/msi/*.msi
+            src-tauri/target/release/bundle/rpm/*.rpm
+            src-tauri/target/release/bundle/deb/*.deb
+            src-tauri/target/release/bundle/appimage/*.AppImage

@@ -13,6 +13,11 @@
  * against XSS even if the iframe has same-origin access.
  */
 export const AdContainer = () => {
+  // The desktop app is offline and ad-free.
+  if (import.meta.env.MODE === 'desktop') {
+    return null;
+  }
+
   const envKey = import.meta.env.VITE_ADSTERRA_KEY;
   const adKey =
     envKey ||

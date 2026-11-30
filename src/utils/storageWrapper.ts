@@ -100,6 +100,7 @@ class SafeStorage implements Storage {
     try {
       this.storage.removeItem(key);
     } catch {
+      // Best effort: ignore unsupported APIs / storage errors.
     }
   }
 
@@ -107,6 +108,7 @@ class SafeStorage implements Storage {
     try {
       this.storage.clear();
     } catch {
+      // Best effort: ignore unsupported APIs / storage errors.
     }
   }
 }
