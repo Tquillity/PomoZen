@@ -1,49 +1,64 @@
-import { useEffect, useRef } from 'react';
+import { useEffect } from 'react';
 import { useTimeStore } from '../store/useTimeStore';
 import { useSettingsStore } from '../store/useSettingsStore';
 
-export const useKeyboardShortcuts = () => {
-  const { startTimer, pauseTimer, resetTimer, isRunning } = useTimeStore();
-  const { toggleSound, toggleFocusMode } = useSettingsStore();
-  
-  const actionsRef = useRef({ startTimer, pauseTimer, resetTimer, toggleSound, toggleFocusMode });
-  const isRunningRef = useRef(isRunning);
-  
-  useEffect(() => {
-    actionsRef.current = { startTimer, pauseTimer, resetTimer, toggleSound, toggleFocusMode };
-    isRunningRef.current = isRunning;
-  }, [startTimer, pauseTimer, resetTimer, toggleSound, toggleFocusMode, isRunning]);
+const TEXT_ENTRY_TAGS = new Set(['input', 'textarea', 'select']);
+/** Elements whose native activation key is Space/Enter. */
+const ACTIVATABLE_TAGS = new Set(['button', 'a', 'summary']);
 
+const isDialogOpen = () =>
+  document.querySelector('[role="dialog"], [role="alertdialog"], [aria-modal="true"]') !== null;
+
+/**
+ * Global keyboard shortcuts:
+ *  Space  start / pause
+ *  R      reset
+ *  M      toggle sound
+ *  F      toggle focus mode
+ *
+ * State and actions are read from the stores at key-press time, so the hook
+ * does not subscribe its host component to the per-second timer updates.
+ */
+export const useKeyboardShortcuts = () => {
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
-      const active = document.activeElement as HTMLElement | null;
-      const tag = active?.tagName?.toLowerCase();
+      if (e.defaultPrevented || e.repeat) return;
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+      if (isDialogOpen()) return;
 
+      const active = document.activeElement as HTMLElement | null;
+      const tag = active?.tagName?.toLowerCase() ?? '';
+
+      if (TEXT_ENTRY_TAGS.has(tag) || active?.isContentEditable) return;
+
+      const key = e.key.toLowerCase();
+      const isActivationKey = key === ' ' || key === 'enter';
+
+      // Let focused buttons/links handle Space/Enter natively, but keep the
+      // letter shortcuts working after e.g. clicking Start.
       if (
-        tag === 'input' ||
-        tag === 'textarea' ||
-        tag === 'select' ||
-        tag === 'button' ||
-        tag === 'a' ||
-        active?.isContentEditable
+        isActivationKey &&
+        (ACTIVATABLE_TAGS.has(tag) || active?.getAttribute('role') === 'button')
       ) {
         return;
       }
 
-      switch (e.key.toLowerCase()) {
-        case ' ':
+      switch (key) {
+        case ' ': {
           e.preventDefault();
-          if (isRunningRef.current) actionsRef.current.pauseTimer();
-          else actionsRef.current.startTimer();
+          const { isRunning, startTimer, pauseTimer } = useTimeStore.getState();
+          if (isRunning) pauseTimer();
+          else startTimer();
           break;
+        }
         case 'r':
-          actionsRef.current.resetTimer();
+          useTimeStore.getState().resetTimer();
           break;
         case 'm':
-          actionsRef.current.toggleSound();
+          useSettingsStore.getState().toggleSound();
           break;
         case 'f':
-          actionsRef.current.toggleFocusMode();
+          useSettingsStore.getState().toggleFocusMode();
           break;
       }
     };
@@ -52,4 +67,3 @@ export const useKeyboardShortcuts = () => {
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, []);
 };
-

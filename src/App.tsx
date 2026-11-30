@@ -2,7 +2,6 @@ import { useEffect, useState, Suspense, lazy } from 'react';
 
 import { TaskBoard } from './components/TaskBoard';
 import { Footer } from './components/layout/Footer';
-import { SEOContent } from './components/layout/SEOContent';
 import { DailyGoalCard } from './components/stats/DailyGoalCard';
 import { TimerDisplay } from './components/timer/TimerDisplay';
 import { TimerControls } from './components/timer/TimerControls';
@@ -11,6 +10,7 @@ import { ScheduleMeter } from './components/timer/ScheduleMeter';
 import { ZenPlayer } from './components/sound/ZenPlayer';
 import { VisualBell } from './components/common/VisualBell';
 import { ErrorBoundary } from './components/common/ErrorBoundary';
+import { SessionAnnouncer } from './components/common/SessionAnnouncer';
 import { SwitchModeModal } from './components/modals/SwitchModeModal';
 
 import { useTheme } from './hooks/useTheme';
@@ -24,16 +24,21 @@ import { useSettingsStore } from './store/useSettingsStore';
 import { useTimeStore } from './store/useTimeStore';
 
 import { setStorageQuotaErrorHandler } from './utils/storageWrapper';
+import { IS_DESKTOP } from './utils/platform';
 
-import { PomodoroGuideModal } from './components/modals/PomodoroGuideModal';
 import type { TimerMode } from './types';
 
 const SettingsModal = lazy(() => import('./components/settings/SettingsModal').then(module => ({ default: module.SettingsModal })));
 const StatsModal = lazy(() => import('./components/stats/StatsModal').then(module => ({ default: module.StatsModal })));
-const UpdateBanner = import.meta.env.MODE === 'desktop'
+const UpdateBanner = IS_DESKTOP
   ? lazy(() => import('./components/desktop/UpdateBanner').then(module => ({ default: module.UpdateBanner })))
   : null;
 const ColorPsychologyModal = lazy(() => import('./components/modals/ColorPsychologyModal').then(module => ({ default: module.ColorPsychologyModal })));
+const PomodoroGuideModal = lazy(() => import('./components/modals/PomodoroGuideModal').then(module => ({ default: module.PomodoroGuideModal })));
+// SEO copy is below the fold and irrelevant to the desktop app.
+const SEOContent = IS_DESKTOP
+  ? null
+  : lazy(() => import('./components/layout/SEOContent').then(module => ({ default: module.SEOContent })));
 
 function App() {
   useTheme();
@@ -60,7 +65,9 @@ function App() {
     wasRunning: false,
   });
   
-  const { zenModeEnabled, isAudioUnlocked, unlockAudio } = useSettingsStore();
+  const zenModeEnabled = useSettingsStore(state => state.zenModeEnabled);
+  const isAudioUnlocked = useSettingsStore(state => state.isAudioUnlocked);
+  const unlockAudio = useSettingsStore(state => state.unlockAudio);
   const startTimer = useTimeStore(state => state.startTimer);
   const switchModeWithSkip = useTimeStore(state => state.switchModeWithSkip);
 
@@ -137,6 +144,7 @@ function App() {
 
       <VisualBell />
       {UpdateBanner && <Suspense fallback={null}><UpdateBanner /></Suspense>}
+      <SessionAnnouncer />
       <ZenPlayer />
 
       <main className="flex-1 w-full overflow-y-auto custom-scrollbar z-10">
@@ -200,9 +208,13 @@ function App() {
             <TaskBoard />
           </div>
 
-          <div className="shrink-0 w-full">
-            <SEOContent />
-          </div>
+          {SEOContent && (
+            <div className="shrink-0 w-full">
+              <Suspense fallback={null}>
+                <SEOContent />
+              </Suspense>
+            </div>
+          )}
         </div>
       </main>
 
@@ -210,7 +222,7 @@ function App() {
 
       {zenModeEnabled && !isAudioUnlocked && (
         <div
-          className="fixed bottom-28 sm:bottom-24 md:bottom-20 left-1/2 -translate-x-1/2 bg-black/80 text-white px-4 py-2 rounded-full text-xs font-medium z-50 animate-bounce pointer-events-none"
+          className="fixed bottom-28 sm:bottom-24 md:bottom-20 left-1/2 -translate-x-1/2 bg-(--toast-bg) text-white px-4 py-2 rounded-full text-xs font-medium z-50 animate-bounce motion-reduce:animate-none pointer-events-none"
           aria-label="Click anywhere to enable Zen Audio"
         >
           Click anywhere to enable Zen Audio
@@ -218,7 +230,10 @@ function App() {
       )}
 
       {storageError && (
-        <div className="fixed bottom-28 sm:bottom-24 md:bottom-20 left-1/2 -translate-x-1/2 bg-red-600 text-white px-4 py-2 rounded-full text-xs font-medium z-50 animate-bounce">
+        <div
+          role="alert"
+          className="fixed bottom-28 sm:bottom-24 md:bottom-20 left-1/2 -translate-x-1/2 bg-(--danger-bg) text-white px-4 py-2 rounded-full text-xs font-medium z-50 animate-bounce motion-reduce:animate-none"
+        >
           {storageError}
         </div>
       )}

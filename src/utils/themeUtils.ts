@@ -31,3 +31,33 @@ export const getContrastStyle = (bgHex: string) => {
     }
   };
 };
+
+/** WCAG 2.x minimum contrast for normal-size text (AA). */
+export const AA_NORMAL_TEXT_CONTRAST = 4.5;
+
+const WHITE = '#ffffff';
+const NEAR_BLACK = '#111111';
+
+const normalizeHex = (hex: string): string => {
+  const raw = hex.trim().replace(/^#/, '');
+  if (/^[0-9a-f]{3}$/i.test(raw)) {
+    return `#${raw.split('').map((c) => c + c).join('')}`.toLowerCase();
+  }
+  return `#${raw.slice(0, 6)}`.toLowerCase();
+};
+
+/** WCAG contrast ratio between two hex colours (1 to 21). */
+export const getContrastRatio = (hexA: string, hexB: string): number => {
+  const a = getLuminance(normalizeHex(hexA));
+  const b = getLuminance(normalizeHex(hexB));
+  const [light, dark] = a > b ? [a, b] : [b, a];
+  return (light + 0.05) / (dark + 0.05);
+};
+
+/** Whether white text on this background meets WCAG AA for normal text. */
+export const isReadableWithWhiteText = (bgHex: string): boolean =>
+  getContrastRatio(bgHex, WHITE) >= AA_NORMAL_TEXT_CONTRAST;
+
+/** Picks whichever of white / near-black reads better on the background. */
+export const getReadableForeground = (bgHex: string): string =>
+  getContrastRatio(bgHex, WHITE) >= getContrastRatio(bgHex, NEAR_BLACK) ? WHITE : NEAR_BLACK;

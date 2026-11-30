@@ -33,7 +33,7 @@ export class ErrorBoundary extends Component<Props, State> {
   render() {
     if (this.state.hasError) {
       return (
-        <div className="min-h-screen flex flex-col items-center justify-center bg-red-900 text-white p-6 text-center font-sans">
+        <div className="min-h-screen flex flex-col items-center justify-center bg-(--danger-bg-strong) text-white p-6 text-center font-sans">
           <h1 className="text-3xl font-bold mb-4">Something went wrong.</h1>
           <p className="mb-8 opacity-80 max-w-md">
             The application encountered a critical error. This is often due to corrupted local data.

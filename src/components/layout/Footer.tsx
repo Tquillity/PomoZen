@@ -1,13 +1,19 @@
 import { useRef } from 'react';
 import { AdContainer } from './AdContainer';
-import { exportData, importData } from '../../services/storage.service';
 
 export const Footer = () => {
   const fileInputRef = useRef<HTMLInputElement>(null);
 
+  // storage.service pulls in Zod; load it only when the user imports/exports.
+  const handleExport = async () => {
+    const { exportData } = await import('../../services/storage.service');
+    exportData();
+  };
+
   const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (file) {
+      const { importData } = await import('../../services/storage.service');
       const success = await importData(file);
       if (success) {
         if (fileInputRef.current) fileInputRef.current.value = '';
@@ -24,13 +30,13 @@ export const Footer = () => {
           
           <div className="flex flex-wrap items-center justify-center gap-2 text-white/60">
             <span className="font-bold text-white tracking-wide">PomoZen</span>
-            <span className="text-xs border border-white/20 px-1.5 rounded text-white/40">v1.1</span>
+            <span className="text-xs border border-white/20 px-1.5 rounded text-white/75">v1.1</span>
             <span className="text-xs hidden sm:inline">Offline First</span>
           </div>
 
           <div className="flex flex-wrap items-center justify-center gap-3 sm:gap-4">
             <button
-              onClick={exportData}
+              onClick={handleExport}
               className="text-xs font-medium text-white/70 hover:text-white flex items-center gap-1 transition-colors cursor-pointer"
               title="Export Data"
               aria-label="Export Data"

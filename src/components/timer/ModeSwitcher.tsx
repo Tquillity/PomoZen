@@ -11,13 +11,14 @@ interface ModeSwitcherProps {
 export const ModeSwitcher = ({ onDirtySwitch }: ModeSwitcherProps) => {
   const mode = useTimeStore(state => state.mode);
   const setMode = useTimeStore(state => state.setMode);
-  const timeLeft = useTimeStore(state => state.timeLeft);
   const isRunning = useTimeStore(state => state.isRunning);
   const pauseTimer = useTimeStore(state => state.pauseTimer);
 
   const handleModeChange = (m: TimerMode) => {
     if (m === mode) return;
 
+    // Read timeLeft on demand so this component doesn't re-render every tick.
+    const { timeLeft } = useTimeStore.getState();
     const fullDuration = getDuration(mode);
     const hasElapsed = timeLeft < fullDuration;
     const isDirtySwitch = hasElapsed || isRunning;
@@ -43,7 +44,7 @@ export const ModeSwitcher = ({ onDirtySwitch }: ModeSwitcherProps) => {
           title={m === 'pomodoro' ? 'Focus session' : m === 'short' ? 'Short break' : 'Long break'}
           className={cn(
             "flex-1 px-2 sm:px-3 md:px-4 py-2 rounded-full capitalize text-[11px] sm:text-sm font-bold transition-all cursor-pointer",
-            mode === m ? "bg-black/20 text-white shadow-sm" : "text-white/60 hover:text-white hover:bg-black/10"
+            mode === m ? "bg-black/20 text-white shadow-sm" : "text-white/85 hover:text-white hover:bg-black/10"
           )}
         >
           {m}
