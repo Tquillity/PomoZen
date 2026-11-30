@@ -33,19 +33,19 @@ export const ScheduleMeter = () => {
     >
       <div className="flex flex-col gap-1.5 mb-2 sm:flex-row sm:items-center sm:justify-between sm:gap-3">
         <div className="flex items-center gap-2">
-          <p className="text-[11px] sm:text-xs font-semibold uppercase tracking-[0.18em] text-white/60">
+          <p className="text-[11px] sm:text-xs font-semibold uppercase tracking-[0.18em] text-white/85">
             Cycle Meter
           </p>
           <button
             onClick={handleResetCycle}
-            className="text-white/40 hover:text-white/80 transition-colors cursor-pointer text-xs leading-none"
+            className="text-white/85 hover:text-white transition-colors cursor-pointer text-xs leading-none"
             aria-label="Reset cycle"
             title="Reset cycle"
           >
             ↺
           </button>
         </div>
-        <p className="text-[11px] sm:text-xs text-left sm:text-right text-white/70">
+        <p className="text-[11px] sm:text-xs text-left sm:text-right text-white/85">
           Next: <span className="text-white">{nextLabel}</span>
         </p>
       </div>
@@ -85,10 +85,10 @@ export const ScheduleMeter = () => {
                 className={cn(
                   'truncate text-center text-[9px] sm:text-[11px] font-semibold uppercase tracking-wide transition-colors',
                   isCurrent
-                    ? 'text-white'
+                    ? 'text-white underline decoration-2 underline-offset-2'
                     : isComplete
-                      ? 'text-white/70'
-                      : 'text-white/35'
+                      ? 'text-white/90'
+                      : 'text-white/85'
                 )}
               >
                 {segment.shortLabel}
@@ -98,7 +98,7 @@ export const ScheduleMeter = () => {
         })}
       </div>
 
-      <p className="mt-2 text-[11px] sm:text-sm text-white/75 text-center">
+      <p className="mt-2 text-[11px] sm:text-sm text-white/85 text-center">
         {currentLabel}
       </p>
     </section>

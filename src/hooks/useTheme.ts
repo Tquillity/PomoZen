@@ -3,7 +3,7 @@ import { useTimeStore } from '../store/useTimeStore';
 import { useSettingsStore } from '../store/useSettingsStore';
 
 export const useTheme = () => {
-  const { mode } = useTimeStore();
+  const mode = useTimeStore((state) => state.mode);
   const themeColors = useSettingsStore((state) => state.themeColors);
 
   useEffect(() => {

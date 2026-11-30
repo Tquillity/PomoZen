@@ -8,7 +8,8 @@ export const TimerControls = () => {
   const startTimer = useTimeStore(state => state.startTimer);
   const pauseTimer = useTimeStore(state => state.pauseTimer);
   const resetTimer = useTimeStore(state => state.resetTimer);
-  const { unlockAudio, isAudioUnlocked } = useSettingsStore();
+  const unlockAudio = useSettingsStore(state => state.unlockAudio);
+  const isAudioUnlocked = useSettingsStore(state => state.isAudioUnlocked);
 
   const handleStart = () => {
     if (!isAudioUnlocked) {
@@ -34,7 +35,7 @@ export const TimerControls = () => {
           onClick={isRunning ? handlePause : handleStart}
           className={cn(
             "w-full max-w-60 px-4 sm:px-6 md:px-8 py-3 sm:py-4 text-base sm:text-xl md:text-2xl font-bold rounded-lg shadow-xl cursor-pointer transition-transform active:scale-95 uppercase",
-            "bg-white text-(--theme-primary) hover:bg-gray-100"
+            "bg-white text-(--theme-primary) hover:bg-(--button-light-hover)"
           )}
           aria-label={isRunning ? 'Pause timer' : 'Start timer'}
           title={isRunning ? 'Pause timer' : 'Start timer'}

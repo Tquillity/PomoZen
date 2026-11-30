@@ -1,4 +1,5 @@
 import { useState, useRef, useEffect } from 'react';
+import { useShallow } from 'zustand/react/shallow';
 import { useTaskStore } from '../store/useTaskStore';
 import clsx from 'clsx';
 import {
@@ -17,7 +18,16 @@ export const TaskBoard = () => {
     deleteTask,
     clearTasks,
     clearCompletedTasks
-  } = useTaskStore();
+  } = useTaskStore(useShallow((state) => ({
+    tasks: state.tasks,
+    activeTaskId: state.activeTaskId,
+    addTask: state.addTask,
+    toggleTask: state.toggleTask,
+    setActiveTask: state.setActiveTask,
+    deleteTask: state.deleteTask,
+    clearTasks: state.clearTasks,
+    clearCompletedTasks: state.clearCompletedTasks,
+  })));
   const [input, setInput] = useState('');
   const [estimate, setEstimate] = useState(1);
   const [isMenuOpen, setIsMenuOpen] = useState(false);
@@ -131,7 +141,7 @@ export const TaskBoard = () => {
               <button
                 ref={(el) => { menuItemsRef.current[1] = el; }}
                 onClick={() => { clearTasks(); setIsMenuOpen(false); }}
-                className="w-full border-t border-white/10 px-4 py-2.5 text-left text-sm text-red-200 transition-colors hover:bg-red-500/15 focus:outline-none focus:bg-red-500/15"
+                className="w-full border-t border-white/10 px-4 py-2.5 text-left text-sm text-(--danger-text) transition-colors hover:bg-(--danger-bg-soft) focus:outline-none focus:bg-(--danger-bg-soft)"
                 role="menuitem"
                 tabIndex={0}
               >
@@ -190,7 +200,7 @@ export const TaskBoard = () => {
           className="w-full sm:w-20 bg-black/20 text-white px-2.5 py-2.5 rounded-xl text-sm border border-white/5 focus:border-white/25 focus:outline-none focus:bg-black/35 transition-all"
         >
           {Array.from({ length: 8 }, (_, index) => index + 1).map((value) => (
-            <option key={value} value={value} className="bg-[#1f1f1f] text-white">
+            <option key={value} value={value} className="bg-(--surface-menu) text-white">
               {value}p
             </option>
           ))}
@@ -223,7 +233,7 @@ export const TaskBoard = () => {
                  onClick={() => toggleTask(task.id)}
                  className={clsx(
                    "w-5 h-5 rounded-full border shrink-0 flex items-center justify-center transition-all focus:outline-none focus:ring-2 focus:ring-white/50",
-                   task.completed ? "bg-green-500 border-green-500" : "border-white/30 hover:border-white"
+                   task.completed ? "bg-(--success-bg) border-(--success-bg)" : "border-white/30 hover:border-white"
                  )}
                  aria-label={task.completed ? `Mark ${task.title} as incomplete` : `Mark ${task.title} as complete`}
                >
@@ -257,9 +267,9 @@ export const TaskBoard = () => {
                     className={clsx(
                       "text-[10px] font-semibold uppercase tracking-wide",
                       getTaskVariance(task) > 0
-                        ? "text-amber-200/80"
+                        ? "text-(--warning-text)"
                         : getTaskVariance(task) === 0 && task.actPomodoros > 0
-                          ? "text-green-200/80"
+                          ? "text-(--success-text)"
                           : "text-white/45"
                     )}
                   >
@@ -269,7 +279,7 @@ export const TaskBoard = () => {
 
                 <button
                     onClick={() => deleteTask(task.id)}
-                    className="text-white/20 hover:text-red-400 p-1 rounded transition-colors opacity-0 group-hover:opacity-100 focus:opacity-100 focus:text-red-400 focus:outline-none focus:ring-2 focus:ring-white/50"
+                    className="text-white/20 hover:text-(--danger-text-strong) p-1 rounded transition-colors opacity-0 group-hover:opacity-100 focus:opacity-100 focus:text-(--danger-text-strong) focus:outline-none focus:ring-2 focus:ring-white/50"
                     aria-label={`Delete task: ${task.title}`}
                     title={`Delete ${task.title}`}
                 >

@@ -55,10 +55,36 @@ interface SettingsState {
   unlockAudio: () => void;
 }
 
-const DEFAULT_THEME_COLORS = {
+// Defaults keep >= 4.5:1 contrast against the white UI text (WCAG AA).
+export const DEFAULT_THEME_COLORS: Record<TimerMode, string> = {
+  pomodoro: '#a84b4b',
+  short: '#2a7266',
+  long: '#2c5578',
+};
+
+// Pre-v6 defaults, which failed AA with white text (4.2:1 and 2.8:1).
+const LEGACY_DEFAULT_THEME_COLORS: Record<TimerMode, string> = {
   pomodoro: '#c15c5c',
   short: '#52a89a',
   long: '#2c5578',
+};
+
+/**
+ * Swaps any colour still equal to a legacy default for the new default.
+ * Colours the user picked themselves are left untouched.
+ */
+export const migrateLegacyThemeColors = (
+  colors: Partial<Record<TimerMode, unknown>> | undefined
+): Partial<Record<TimerMode, unknown>> | undefined => {
+  if (!colors || typeof colors !== 'object') return colors;
+  const next = { ...colors };
+  (Object.keys(LEGACY_DEFAULT_THEME_COLORS) as TimerMode[]).forEach((mode) => {
+    const value = next[mode];
+    if (typeof value === 'string' && value.toLowerCase() === LEGACY_DEFAULT_THEME_COLORS[mode]) {
+      next[mode] = DEFAULT_THEME_COLORS[mode];
+    }
+  });
+  return next;
 };
 
 const DEFAULT_DURATIONS = { pomodoro: 25, short: 5, long: 15 };
@@ -173,7 +199,7 @@ export const useSettingsStore = create<SettingsState>()(
     }),
     { 
       name: 'pomo-settings-storage',
-      version: 5,
+      version: 6,
       storage: createJSONStorage(() => createSafeStorage()),
       partialize: (state) => ({ 
         durations: state.durations, 
@@ -212,6 +238,13 @@ export const useSettingsStore = create<SettingsState>()(
             };
           } else if (version < 3) {
             migratedState = { ...state, presets: [] };
+          }
+
+          if (version < 6 && migratedState?.themeColors) {
+            migratedState = {
+              ...migratedState,
+              themeColors: migrateLegacyThemeColors(migratedState.themeColors),
+            };
           }
 
           if (version < 5) {

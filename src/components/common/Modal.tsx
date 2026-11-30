@@ -15,6 +15,14 @@ export const Modal = ({ isOpen, onClose, title, children }: ModalProps) => {
   const titleId = useId();
   const focusTimeoutRef = useRef<number | null>(null);
   const previousOverflowRef = useRef<string>('');
+  // Parents often pass an inline arrow for onClose. Keep the latest one in a
+  // ref so the open/close effect below only re-runs when isOpen changes;
+  // otherwise every parent re-render would reset focus to the first control.
+  const onCloseRef = useRef(onClose);
+
+  useEffect(() => {
+    onCloseRef.current = onClose;
+  }, [onClose]);
 
   useEffect(() => {
     if (isOpen) {
@@ -24,7 +32,7 @@ export const Modal = ({ isOpen, onClose, title, children }: ModalProps) => {
 
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
+      if (e.key === 'Escape') onCloseRef.current();
 
       if (e.key === 'Tab' && modalRef.current) {
         const focusableSelector = [
@@ -120,7 +128,7 @@ export const Modal = ({ isOpen, onClose, title, children }: ModalProps) => {
         triggerElementRef.current = null;
       }
     };
-  }, [isOpen, onClose]);
+  }, [isOpen]);
 
   if (!isOpen) return null;
 

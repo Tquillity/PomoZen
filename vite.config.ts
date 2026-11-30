@@ -1,4 +1,6 @@
 /// <reference types="vitest" />
+import { rm } from 'node:fs/promises';
+import path from 'node:path';
 import type { Plugin } from 'vite';
 import { defineConfig } from 'vitest/config';
 import react from '@vitejs/plugin-react';
@@ -19,9 +21,47 @@ const desktopHtml = (): Plugin => ({
       .replace(/[ \t]*<!-- web-only:start -->[\s\S]*?<!-- web-only:end -->\n?/g, '')
       // The Tauri dev server is plain http://localhost; don't let the CSP
       // rewrite local requests to https.
-      .replace(/\s*upgrade-insecure-requests;/, '');
+      .replace(/\s*upgrade-insecure-requests;/, '')
+      // Search-engine / social-sharing metadata is meaningless in a desktop
+      // window: drop description, robots, Open Graph, Twitter cards,
+      // canonical link, apple-touch-icon and the JSON-LD block.
+      .replace(/[ \t]*<meta\s+name="(?:description|robots|twitter:[^"]*)"[^>]*>\n?/g, '')
+      .replace(/[ \t]*<meta\s+property="og:[^"]*"[^>]*>\n?/g, '')
+      .replace(/[ \t]*<link\s+rel="(?:canonical|apple-touch-icon)"[^>]*>\n?/g, '')
+      .replace(/[ \t]*<script\s+type="application\/ld\+json">[\s\S]*?<\/script>\n?/g, '')
+      .replace(/<title>[\s\S]*?<\/title>/, '<title>PomoZen</title>');
   },
 });
+
+/**
+ * Files in public/ that only serve the hosted website (ads, crawlers, social
+ * previews). Vite copies public/ verbatim, so remove them from the desktop
+ * output after the bundle is written.
+ */
+const WEB_ONLY_PUBLIC_FILES = [
+  'pomo-ads.html',
+  'ads.txt',
+  'robots.txt',
+  'sitemap.xml',
+  'PomoZen.png',
+  'apple-touch-icon.png',
+];
+
+const desktopPruneWebOnlyFiles = (): Plugin => {
+  let outDir = '';
+  return {
+    name: 'pomozen-desktop-prune-web-only-files',
+    apply: 'build',
+    configResolved(config) {
+      outDir = path.resolve(config.root, config.build.outDir);
+    },
+    async closeBundle() {
+      await Promise.all(
+        WEB_ONLY_PUBLIC_FILES.map((file) => rm(path.join(outDir, file), { force: true }))
+      );
+    },
+  };
+};
 
 // https://vite.dev/config/
 export default defineConfig(({ mode }) => {
@@ -70,8 +110,8 @@ export default defineConfig(({ mode }) => {
         description: 'Free Online Pomodoro Timer',
         start_url: '/',
         display: 'standalone',
-        background_color: '#c15c5c',
-        theme_color: '#ba4949',
+        background_color: '#a84b4b',
+        theme_color: '#a84b4b',
         scope: '/',
         id: '/',
         icons: [
@@ -103,7 +143,7 @@ export default defineConfig(({ mode }) => {
     plugins: [
       react(),
       tailwindcss(),
-      ...(isDesktop ? [desktopHtml()] : webOnlyPlugins),
+      ...(isDesktop ? [desktopHtml(), desktopPruneWebOnlyFiles()] : webOnlyPlugins),
     ],
     // Note: CSP is set via meta tag in index.html
     // frame-ancestors cannot be enforced via meta tag, so for production
