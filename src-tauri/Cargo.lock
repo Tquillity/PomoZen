@@ -3052,7 +3052,7 @@ dependencies = [
 
 [[package]]
 name = "pomozen"
-version = "1.5.1"
+version = "1.6.0"
 dependencies = [
  "notify-rust",
  "reqwest",

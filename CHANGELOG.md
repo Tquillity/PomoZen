@@ -8,7 +8,7 @@ workflow copies the section for each version into the GitHub release and into
 the update notes the app shows before it installs an update, so every release
 needs a section here.
 
-## [Unreleased]
+## [1.6.0] - 2026-11-30
 
 ### Added
 - A much bigger break idea library: more than 60 ideas in 8 categories
@@ -24,6 +24,9 @@ needs a section here.
   triangle and humming bee breath. A voice guides every breath (female or
   male), and an optional soft background pad swells and settles with your
   breath, or one of the ambient sounds plays softly underneath.
+- Box breathing is voiced by two natural ElevenLabs voices (female and male),
+  bundled with the app so it works offline. The other techniques use your
+  system voice for now and get their recorded voices in coming updates.
 
 ## [1.5.1] - 2026-11-30
 
