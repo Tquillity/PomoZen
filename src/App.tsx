@@ -13,6 +13,7 @@ import { VisualBell } from './components/common/VisualBell';
 import { ErrorBoundary } from './components/common/ErrorBoundary';
 import { SessionAnnouncer } from './components/common/SessionAnnouncer';
 import { SwitchModeModal } from './components/modals/SwitchModeModal';
+import { FocusExtras } from './components/focus/FocusExtras';
 
 import { useTheme } from './hooks/useTheme';
 import { useTimerEffects } from './hooks/useTimerEffects';
@@ -34,6 +35,7 @@ const StatsModal = lazy(() => import('./components/stats/StatsModal').then(modul
 const UpdateBanner = IS_DESKTOP
   ? lazy(() => import('./components/desktop/UpdateBanner').then(module => ({ default: module.UpdateBanner })))
   : null;
+const OnboardingModal = lazy(() => import('./components/modals/OnboardingModal').then(module => ({ default: module.OnboardingModal })));
 const ColorPsychologyModal = lazy(() => import('./components/modals/ColorPsychologyModal').then(module => ({ default: module.ColorPsychologyModal })));
 const PomodoroGuideModal = lazy(() => import('./components/modals/PomodoroGuideModal').then(module => ({ default: module.PomodoroGuideModal })));
 // SEO copy is below the fold and irrelevant to the desktop app.
@@ -67,6 +69,7 @@ function App() {
   });
   
   const zenModeEnabled = useSettingsStore(state => state.zenModeEnabled);
+  const onboarded = useSettingsStore(state => state.onboarded);
   const isAudioUnlocked = useSettingsStore(state => state.isAudioUnlocked);
   const unlockAudio = useSettingsStore(state => state.unlockAudio);
   const startTimer = useTimeStore(state => state.startTimer);
@@ -202,6 +205,8 @@ function App() {
             <TimerControls />
           </div>
 
+          <FocusExtras />
+
           <div className="w-full flex justify-center shrink-0">
             <DailyGoalCard />
           </div>
@@ -258,6 +263,11 @@ function App() {
         <ErrorBoundary>
           <ColorPsychologyModal isOpen={isColorPsychOpen} onClose={() => setIsColorPsychOpen(false)} />
         </ErrorBoundary>
+        {!onboarded && (
+          <ErrorBoundary>
+            <OnboardingModal />
+          </ErrorBoundary>
+        )}
         <ErrorBoundary>
           <PomodoroGuideModal isOpen={isGuideOpen} onClose={() => setIsGuideOpen(false)} />
         </ErrorBoundary>

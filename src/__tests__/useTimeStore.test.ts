@@ -396,7 +396,7 @@ describe('useTimeStore', () => {
       expect(state.mode).toBe('pomodoro');
       expect(state.timeLeft).toBe(1500);
       expect(state.history).toEqual({});
-      expect(events.emit).not.toHaveBeenCalled();
+      expect(events.emit).not.toHaveBeenCalledWith('timer:complete', expect.anything());
     });
 
     it('ignores a tick carrying the token of a previous session', async () => {

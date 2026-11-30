@@ -103,7 +103,12 @@ describe('persisted state', () => {
       expect(state.autoStartPomodoros).toBe(true);
       expect(state.dailyGoalPomodoros).toBe(8);
       expect(state.presets).toEqual([
-        { id: 'migrated-legacy-preset', name: 'My Saved Preset', data: presetData },
+        {
+          id: 'migrated-legacy-preset',
+          name: 'My Saved Preset',
+          // Flow mode (v7) adds a default flow colour to older presets.
+          data: { ...presetData, themeColors: { ...presetData.themeColors, flow: '#5b4a8a' } },
+        },
       ]);
       expect(state).not.toHaveProperty('savedPreset');
     });

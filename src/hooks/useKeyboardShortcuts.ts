@@ -1,6 +1,7 @@
 import { useEffect } from 'react';
 import { useTimeStore } from '../store/useTimeStore';
 import { useSettingsStore } from '../store/useSettingsStore';
+import { requestReset } from '../services/focusActions';
 
 const TEXT_ENTRY_TAGS = new Set(['input', 'textarea', 'select']);
 /** Elements whose native activation key is Space/Enter. */
@@ -52,7 +53,8 @@ export const useKeyboardShortcuts = () => {
           break;
         }
         case 'r':
-          useTimeStore.getState().resetTimer();
+          // Asks first in commitment mode during focus.
+          requestReset();
           break;
         case 'm':
           useSettingsStore.getState().toggleSound();

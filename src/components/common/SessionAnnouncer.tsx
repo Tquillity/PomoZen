@@ -22,12 +22,16 @@ export const SessionAnnouncer = () => {
     const unsubscribe = events.on('timer:complete', (completedMode) => {
       // The event fires before the store advances to the next session, so
       // derive the next mode from the pre-completion cycle position.
-      const { pomodorosCompleted } = useTimeStore.getState();
+      const { pomodorosCompleted, overflowStartedAt } = useTimeStore.getState();
       const { autoStartBreaks, autoStartPomodoros } = useSettingsStore.getState();
       const nextMode = getNextScheduledMode(completedMode, pomodorosCompleted);
       const autoStarts = nextMode === 'pomodoro' ? autoStartPomodoros : autoStartBreaks;
 
-      setMessage(getCompletionMessage(completedMode, nextMode, autoStarts));
+      setMessage(
+        typeof overflowStartedAt === 'number'
+          ? "Time's up. The timer keeps counting; press Finish when you are ready for a break."
+          : getCompletionMessage(completedMode, nextMode, autoStarts)
+      );
       setIsVisible(true);
       if (timeoutId !== null) window.clearTimeout(timeoutId);
       timeoutId = window.setTimeout(() => setIsVisible(false), VISIBLE_MS);

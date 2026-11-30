@@ -2,13 +2,15 @@ import { useState, useRef, useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { useShallow } from 'zustand/react/shallow';
 import { useSettingsStore } from '../../store/useSettingsStore';
-import type { ZenTrack } from '../../store/useSettingsStore';
 import { cn } from '../../utils/cn';
 import { getContrastRatio, getReadableForeground, isReadableWithWhiteText } from '../../utils/themeUtils';
-import type { TimerMode } from '../../types';
+import type { TimedMode, TimerMode } from '../../types';
+import { TIMED_MODES, TIMER_MODES } from '../../types';
 import { Modal } from '../common/Modal';
 import { exportSettingsOnly, importSettingsOnly } from '../../services/storage.service';
 import { DesktopSettings } from './DesktopSettings';
+import { FocusSettings } from './FocusSettings';
+import { SoundMixer } from '../sound/SoundMixer';
 
 interface SettingsModalProps {
   isOpen: boolean;
@@ -26,8 +28,6 @@ export const SettingsModal = ({ isOpen, onClose }: SettingsModalProps) => {
     notificationsEnabled,
     isFocusMode,
     zenModeEnabled,
-    zenTrack,
-    zenVolume,
     zenStrategy,
     presets,
     updateDuration,
@@ -40,8 +40,6 @@ export const SettingsModal = ({ isOpen, onClose }: SettingsModalProps) => {
     toggleNotifications,
     toggleFocusMode,
     toggleZenMode,
-    setZenTrack,
-    setZenVolume,
     setZenStrategy,
     addPreset,
     deletePreset,
@@ -57,8 +55,6 @@ export const SettingsModal = ({ isOpen, onClose }: SettingsModalProps) => {
     notificationsEnabled: state.notificationsEnabled,
     isFocusMode: state.isFocusMode,
     zenModeEnabled: state.zenModeEnabled,
-    zenTrack: state.zenTrack,
-    zenVolume: state.zenVolume,
     zenStrategy: state.zenStrategy,
     presets: state.presets,
     updateDuration: state.updateDuration,
@@ -71,8 +67,6 @@ export const SettingsModal = ({ isOpen, onClose }: SettingsModalProps) => {
     toggleNotifications: state.toggleNotifications,
     toggleFocusMode: state.toggleFocusMode,
     toggleZenMode: state.toggleZenMode,
-    setZenTrack: state.setZenTrack,
-    setZenVolume: state.setZenVolume,
     setZenStrategy: state.setZenStrategy,
     addPreset: state.addPreset,
     deletePreset: state.deletePreset,
@@ -87,7 +81,7 @@ export const SettingsModal = ({ isOpen, onClose }: SettingsModalProps) => {
   const [isTooltipVisible, setIsTooltipVisible] = useState(false);
   const tooltipId = 'clear-cache-tooltip';
 
-  const handleDurationChange = (mode: TimerMode, value: number) => {
+  const handleDurationChange = (mode: TimedMode, value: number) => {
     const minutes = Math.min(60, Math.max(1, value));
     updateDuration(mode, minutes);
   };
@@ -153,7 +147,7 @@ export const SettingsModal = ({ isOpen, onClose }: SettingsModalProps) => {
           <div className="app-modal-section app-subsurface rounded-[24px] p-4 sm:p-5">
             <h3 className="app-modal-section-title">Timer (Minutes)</h3>
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-              {(['pomodoro', 'short', 'long'] as TimerMode[]).map((mode) => (
+              {TIMED_MODES.map((mode) => (
                 <div key={mode} className="flex flex-col">
                   <label htmlFor={`duration-${mode}`} className="text-sm text-white capitalize mb-1">{mode}</label>
                   <input
@@ -199,8 +193,8 @@ export const SettingsModal = ({ isOpen, onClose }: SettingsModalProps) => {
                 Reset Defaults
               </button>
             </div>
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-              {(['pomodoro', 'short', 'long'] as TimerMode[]).map((mode) => (
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              {TIMER_MODES.map((mode: TimerMode) => (
                 <div key={mode} className="flex flex-col">
                   <label htmlFor={`color-${mode}`} className="text-sm text-white capitalize mb-1">{mode}</label>
                   <div className="flex items-center gap-2">
@@ -364,20 +358,7 @@ export const SettingsModal = ({ isOpen, onClose }: SettingsModalProps) => {
 
           {zenModeEnabled && (
             <div className="space-y-3 rounded-2xl bg-black/20 p-4 border border-white/10">
-              <div className="flex flex-col gap-2">
-                <label htmlFor="zen-track-select" className="text-sm text-white">Soundscape</label>
-                <select
-                  id="zen-track-select"
-                  name="zen-track"
-                  value={zenTrack}
-                  onChange={(e) => setZenTrack(e.target.value as ZenTrack)}
-                  className="border border-white/20 bg-white/10 text-white rounded-xl px-3 py-2.5 focus:ring-2 focus:ring-white/50 focus:outline-none"
-                >
-                  <option value="rain">Heavy Rain</option>
-                  <option value="forest">Forest Morning</option>
-                  <option value="white_noise">White Noise</option>
-                </select>
-              </div>
+              <SoundMixer />
 
               <div className="flex flex-col gap-2">
                 <span className="text-sm text-white">Playback Mode</span>
@@ -401,23 +382,11 @@ export const SettingsModal = ({ isOpen, onClose }: SettingsModalProps) => {
                 </div>
               </div>
 
-              <div className="flex flex-col gap-2">
-                <label htmlFor="zen-volume-slider" className="text-sm text-white">Volume</label>
-                <input
-                  id="zen-volume-slider"
-                  name="zen-volume"
-                  type="range"
-                  min="0"
-                  max="1"
-                  step="0.05"
-                  value={zenVolume}
-                  onChange={(e) => setZenVolume(parseFloat(e.target.value))}
-                  className="w-full accent-(--theme-primary)"
-                />
-              </div>
             </div>
           )}
         </div>
+
+        <FocusSettings />
 
         {import.meta.env.MODE === 'desktop' && <DesktopSettings />}
 

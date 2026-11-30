@@ -8,6 +8,7 @@ const MODE_LABELS: Record<TimerMode, string> = {
   pomodoro: 'Focus',
   short: 'Short Break',
   long: 'Long Break',
+  flow: 'Flow',
 };
 
 const WEB_IDLE_TITLE = 'Free Pomodoro Timer Online for Focus and Study | PomoZen';

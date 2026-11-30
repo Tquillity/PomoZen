@@ -180,7 +180,8 @@ export const importData = async (file: File): Promise<boolean> => {
       });
     }
 
-    const fallbackDuration = effectiveDurations[data.timeStore.mode] * 60;
+    const fallbackDuration =
+      data.timeStore.mode === 'flow' ? 0 : effectiveDurations[data.timeStore.mode] * 60;
 
     useTimeStore.setState({ 
       mode: data.timeStore.mode, 

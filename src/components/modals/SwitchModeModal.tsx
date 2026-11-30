@@ -13,6 +13,7 @@ const modeLabels: Record<TimerMode, string> = {
   pomodoro: 'Pomodoro',
   short: 'Short Break',
   long: 'Long Break',
+  flow: 'Flow',
 };
 
 export const SwitchModeModal = ({

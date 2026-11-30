@@ -13,12 +13,14 @@ import * as Comlink from 'comlink';
 import { format } from 'date-fns';
 import { getWorker, onWorkerError, terminateWorker } from '../services/worker.service';
 import type { TimerWorkerRemote } from '../services/worker.service';
-import type { DailyStats, HistoryByDate, TimerMode } from '../types';
+import type { DailyStats, HistoryByDate, TimedMode, TimerMode } from '../types';
+import { isFocusMode } from '../types';
 import { events } from '../services/event.service';
 import { useSettingsStore } from './useSettingsStore';
 import { useTaskStore } from './useTaskStore';
 import { getDuration } from '../utils/timerDefaults';
 import { getScheduledBreakMode } from '../utils/timerSchedule';
+import { flowCountsAsPomodoro, getFlowBreakMinutes, secondsSince } from '../utils/focusModes';
 import { TimeStoreSchema } from '../utils/persistSchemas';
 import { createValidatedJSONStorage, isRecord, validatePersisted } from '../utils/persistence';
 
@@ -49,12 +51,14 @@ const updateHistoryForCompletion = (
 ) => {
   const dayKey = format(new Date(completedAt), 'yyyy-MM-dd');
   const currentStats = history[dayKey] ?? EMPTY_DAILY_STATS;
+  // A Flow session that counts is recorded as a pomodoro (see focusModes.ts).
+  const key: keyof DailyStats = mode === 'flow' ? 'pomodoro' : mode;
 
   return {
     ...history,
     [dayKey]: {
       ...currentStats,
-      [mode]: currentStats[mode] + 1,
+      [key]: currentStats[key] + 1,
     },
   };
 };
@@ -70,7 +74,8 @@ const getNextSessionState = (
   mode: TimerMode,
   pomodorosCompleted: number,
   history: HistoryByDate,
-  completedAt: number
+  completedAt: number,
+  breakReturnsToFlow = false
 ) => {
   const updatedHistory = updateHistoryForCompletion(history, mode, completedAt);
 
@@ -84,18 +89,22 @@ const getNextSessionState = (
     };
   }
 
+  // A break proposed after a Flow session leads back into Flow.
+  const nextMode: TimerMode = breakReturnsToFlow ? 'flow' : 'pomodoro';
   return {
     pomodorosCompleted,
-    mode: 'pomodoro' as const,
-    timeLeft: getDuration('pomodoro'),
+    mode: nextMode,
+    timeLeft: getDuration(nextMode),
     history: updatedHistory,
   };
 };
 
 const shouldAutoStartMode = (mode: TimerMode) => {
   const { autoStartBreaks, autoStartPomodoros } = useSettingsStore.getState();
-  return mode === 'pomodoro' ? autoStartPomodoros : autoStartBreaks;
+  return isFocusMode(mode) ? autoStartPomodoros : autoStartBreaks;
 };
+
+const isOverflowEnabled = () => useSettingsStore.getState().overflowEnabled === true;
 
 /** Whole seconds until `endAt`, never less than 1 while the session is still running. */
 const secondsUntil = (endAt: number, now: number) =>
@@ -152,6 +161,28 @@ interface TimeState {
   sessionEndAt: number | null;
   sessionToken: number;
   workerError: string | null;
+  /**
+   * Count-up (Flow and overflow). While running, the wall-clock anchor is the
+   * source of truth and `countUpSeconds` is derived from it; while a Flow
+   * session is paused `countUpSeconds` holds the elapsed seconds.
+   * `overflowStartedAt` is non-null while a finished pomodoro keeps counting
+   * past 00:00 (its stats were already recorded at 00:00).
+   */
+  overflowStartedAt: number | null;
+  flowStartedAt: number | null;
+  countUpSeconds: number;
+  /** The running/next break was proposed by Flow, so it returns to Flow. */
+  breakReturnsToFlow: boolean;
+  /** Break (minutes) proposed after stopping a Flow session. Not persisted. */
+  flowBreakProposal: number | null;
+
+  /** Finish an overflowing pomodoro and move on to its break. */
+  finishOverflow: () => void;
+  /** Stop a Flow session, record it and propose a break. */
+  stopFlow: () => void;
+  /** Start the break proposed by `stopFlow`. */
+  startProposedBreak: () => Promise<void>;
+  dismissFlowBreak: () => void;
 
   startTimer: () => Promise<void>;
   pauseTimer: () => void;
@@ -171,15 +202,21 @@ interface TimeState {
    * applies from the next session. A running session is never reset.
    */
   applyDurationChange: (
-    previous: Record<TimerMode, number>,
-    next: Record<TimerMode, number>
+    previous: Record<TimedMode, number>,
+    next: Record<TimedMode, number>
   ) => void;
 }
 
 type PersistedTimeState = Pick<
   TimeState,
   'mode' | 'pomodorosCompleted' | 'history' | 'isRunning' | 'sessionEndAt'
-> & { timeLeft?: number };
+> & {
+  timeLeft?: number;
+  overflowStartedAt?: number | null;
+  flowStartedAt?: number | null;
+  countUpSeconds?: number;
+  breakReturnsToFlow?: boolean;
+};
 
 /** Shape written by older app versions. v0/v1 stored history as plain counts. */
 type LegacyTimeState = Partial<Omit<PersistedTimeState, 'history'>> & {
@@ -268,6 +305,9 @@ export const useTimeStore = create<TimeState>()(
         let lastCompletedMode: TimerMode = mode;
         let keepRunning = true;
         let iterations = 0;
+        let breakReturnsToFlow = state.breakReturnsToFlow;
+        // --- count-up hand-off (overflow / Flow) ---
+        let countUpKind: 'overflow' | 'flow' | null = null;
 
         while (endAt <= now && iterations < MAX_CATCH_UP_SESSIONS) {
           lastCompletedMode = mode;
@@ -275,25 +315,52 @@ export const useTimeStore = create<TimeState>()(
             applyCompletedPomodoroToTask();
           }
 
-          const next = getNextSessionState(mode, pomodorosCompleted, history, endAt);
-          mode = next.mode;
+          const next = getNextSessionState(mode, pomodorosCompleted, history, endAt, breakReturnsToFlow);
           pomodorosCompleted = next.pomodorosCompleted;
           history = next.history;
           iterations += 1;
+
+          // Overflow: the pomodoro is recorded now but keeps counting up
+          // (mode unchanged) until the user presses Finish.
+          if (mode === 'pomodoro' && isOverflowEnabled()) {
+            countUpKind = 'overflow';
+            break;
+          }
+
+          if (!isFocusMode(mode)) breakReturnsToFlow = false;
+          mode = next.mode;
 
           if (!shouldAutoStartMode(mode)) {
             keepRunning = false;
             break;
           }
 
+          if (mode === 'flow') {
+            countUpKind = 'flow';
+            break;
+          }
+
           endAt += getDuration(mode) * 1000;
         }
 
-        if (keepRunning && endAt <= now) {
+        if (keepRunning && countUpKind === null && endAt <= now) {
           keepRunning = false;
         }
 
-        if (keepRunning) {
+        if (countUpKind !== null) {
+          set({
+            mode,
+            pomodorosCompleted,
+            history,
+            breakReturnsToFlow,
+            isRunning: true,
+            sessionEndAt: null,
+            timeLeft: 0,
+            overflowStartedAt: countUpKind === 'overflow' ? endAt : null,
+            flowStartedAt: countUpKind === 'flow' ? endAt : null,
+            countUpSeconds: secondsSince(endAt, now),
+          });
+        } else if (keepRunning) {
           set({
             mode,
             pomodorosCompleted,
@@ -307,9 +374,11 @@ export const useTimeStore = create<TimeState>()(
             mode,
             pomodorosCompleted,
             history,
+            breakReturnsToFlow,
             isRunning: false,
             sessionEndAt: null,
             timeLeft: getDuration(mode),
+            countUpSeconds: 0,
             sessionToken: get().sessionToken + 1,
           });
         }
@@ -324,9 +393,61 @@ export const useTimeStore = create<TimeState>()(
           ...patch,
           isRunning: false,
           sessionEndAt: null,
+          overflowStartedAt: null,
+          flowStartedAt: null,
           workerError: null,
           sessionToken: get().sessionToken + 1,
         });
+      };
+
+      // --- Focus features: overflow, Flow, honest abandonment ---
+
+      /** Seconds focused so far in an unfinished focus session (0 for breaks). */
+      const focusedSecondsInProgress = (now: number): number => {
+        const state = get();
+        if (state.overflowStartedAt !== null) return 0;
+        if (state.mode === 'flow') {
+          return state.isRunning && state.flowStartedAt !== null
+            ? secondsSince(state.flowStartedAt, now)
+            : state.countUpSeconds;
+        }
+        if (state.mode !== 'pomodoro') return 0;
+        const remaining =
+          state.isRunning && state.sessionEndAt !== null
+            ? Math.max(0, Math.ceil((state.sessionEndAt - now) / 1000))
+            : state.timeLeft;
+        return Math.max(0, getDuration('pomodoro') - remaining);
+      };
+
+      /** Report an unfinished focus session that is being thrown away. */
+      const emitAbandoned = (now: number) => {
+        const { mode } = get();
+        const focusedSeconds = focusedSecondsInProgress(now);
+        if (focusedSeconds <= 0 || !isFocusMode(mode)) return;
+        events.emit('timer:abandoned', {
+          mode,
+          focusedSeconds,
+          endedAt: now,
+          commitment: useSettingsStore.getState().commitmentMode === true,
+        });
+      };
+
+      /** Report the overflow time of an overflowing pomodoro. Returns false if none. */
+      const closeOverflow = (now: number): boolean => {
+        const { overflowStartedAt } = get();
+        if (overflowStartedAt === null) return false;
+        const overflowSeconds = secondsSince(overflowStartedAt, now);
+        events.emit('timer:overflowFinished', {
+          overflowSeconds,
+          focusedSeconds: getDuration('pomodoro') + overflowSeconds,
+          endedAt: now,
+        });
+        return true;
+      };
+
+      /** Before a session is replaced: close overflow, or report abandonment. */
+      const settleCurrentSession = (now: number) => {
+        if (!closeOverflow(now)) emitAbandoned(now);
       };
 
       return {
@@ -338,10 +459,93 @@ export const useTimeStore = create<TimeState>()(
         sessionEndAt: null,
         sessionToken: 0,
         workerError: null,
+        overflowStartedAt: null,
+        flowStartedAt: null,
+        countUpSeconds: 0,
+        breakReturnsToFlow: false,
+        flowBreakProposal: null,
+
+        finishOverflow: () => {
+          const now = Date.now();
+          const { overflowStartedAt, pomodorosCompleted } = get();
+          if (overflowStartedAt === null) return;
+          closeOverflow(now);
+          // pomodorosCompleted already includes this pomodoro (counted at 00:00).
+          const nextMode = getScheduledBreakMode(Math.max(0, pomodorosCompleted - 1));
+          stopSession({ mode: nextMode, timeLeft: getDuration(nextMode), countUpSeconds: 0 });
+          callWorker((worker) => worker.reset());
+          if (shouldAutoStartMode(nextMode)) {
+            void get().startTimer();
+          }
+        },
+
+        stopFlow: () => {
+          const now = Date.now();
+          const state = get();
+          if (state.mode !== 'flow') return;
+          const focusedSeconds = focusedSecondsInProgress(now);
+          if (focusedSeconds <= 0) {
+            stopSession({ countUpSeconds: 0, timeLeft: 0 });
+            callWorker((worker) => worker.reset());
+            return;
+          }
+
+          const counted = flowCountsAsPomodoro(focusedSeconds, getDuration('pomodoro'));
+          if (counted) applyCompletedPomodoroToTask();
+          const breakMinutes = getFlowBreakMinutes(focusedSeconds);
+
+          stopSession({
+            countUpSeconds: 0,
+            timeLeft: 0,
+            flowBreakProposal: breakMinutes,
+            ...(counted
+              ? {
+                  pomodorosCompleted: state.pomodorosCompleted + 1,
+                  history: updateHistoryForCompletion(state.history, 'flow', now),
+                }
+              : {}),
+          });
+          callWorker((worker) => worker.reset());
+          events.emit('timer:flowComplete', {
+            focusedSeconds,
+            breakMinutes,
+            countedAsPomodoro: counted,
+            endedAt: now,
+          });
+        },
+
+        startProposedBreak: async () => {
+          const minutes = get().flowBreakProposal;
+          if (minutes === null) return;
+          const breakMode = minutes * 60 >= getDuration('long') ? 'long' : 'short';
+          stopSession({
+            mode: breakMode,
+            timeLeft: minutes * 60,
+            countUpSeconds: 0,
+            breakReturnsToFlow: true,
+            flowBreakProposal: null,
+          });
+          await get().startTimer();
+        },
+
+        dismissFlowBreak: () => set({ flowBreakProposal: null }),
 
         startTimer: async () => {
           const { isRunning, timeLeft, mode, sessionToken } = get();
           if (isRunning) return;
+
+          if (mode === 'flow') {
+            set({
+              isRunning: true,
+              sessionEndAt: null,
+              overflowStartedAt: null,
+              flowStartedAt: Date.now() - get().countUpSeconds * 1000,
+              flowBreakProposal: null,
+              sessionToken: sessionToken + 1,
+            });
+            await startWorker();
+            return;
+          }
 
           const seconds = timeLeft > 0 ? timeLeft : getDuration(mode);
           set({
@@ -356,11 +560,23 @@ export const useTimeStore = create<TimeState>()(
         pauseTimer: () => {
           const now = Date.now();
           const before = get();
+          // Pausing an overflowing pomodoro (Space, tray) finishes it.
+          if (before.overflowStartedAt !== null) {
+            get().finishOverflow();
+            return;
+          }
+          if (before.mode === 'flow') {
+            stopSession({ countUpSeconds: focusedSecondsInProgress(now) });
+            callWorker((worker) => worker.pause());
+            return;
+          }
           if (before.isRunning && before.sessionEndAt !== null && before.sessionEndAt <= now) {
             completeElapsedSessions(now);
           }
 
           const current = get();
+          // Completing the elapsed session may have started overflow.
+          if (current.overflowStartedAt !== null) return;
           const timeLeft =
             current.isRunning && current.sessionEndAt !== null
               ? secondsUntil(current.sessionEndAt, now)
@@ -371,12 +587,21 @@ export const useTimeStore = create<TimeState>()(
         },
 
         resetTimer: () => {
-          stopSession({ timeLeft: getDuration(get().mode) });
+          // Resetting an overflowing pomodoro keeps it: it is finished instead.
+          if (get().overflowStartedAt !== null) {
+            get().finishOverflow();
+            return;
+          }
+          emitAbandoned(Date.now());
+          stopSession({ timeLeft: getDuration(get().mode), countUpSeconds: 0 });
           callWorker((worker) => worker.reset());
         },
 
         resetCycle: () => {
+          settleCurrentSession(Date.now());
           stopSession({
+            countUpSeconds: 0,
+            breakReturnsToFlow: false,
             pomodorosCompleted: 0,
             mode: 'pomodoro',
             timeLeft: getDuration('pomodoro'),
@@ -385,17 +610,29 @@ export const useTimeStore = create<TimeState>()(
         },
 
         setMode: (mode) => {
-          stopSession({ mode, timeLeft: getDuration(mode) });
+          settleCurrentSession(Date.now());
+          stopSession({
+            mode,
+            timeLeft: getDuration(mode),
+            countUpSeconds: 0,
+            breakReturnsToFlow: false,
+            flowBreakProposal: null,
+          });
           callWorker((worker) => worker.reset());
         },
 
         switchModeWithSkip: (targetMode) => {
-          const { mode, pomodorosCompleted } = get();
+          const { mode, pomodorosCompleted, overflowStartedAt } = get();
 
+          // An overflowing pomodoro was already counted at 00:00.
           const shouldIncrement =
-            mode === 'pomodoro' && targetMode !== 'pomodoro';
+            mode === 'pomodoro' && !isFocusMode(targetMode) && overflowStartedAt === null;
 
+          settleCurrentSession(Date.now());
           stopSession({
+            countUpSeconds: 0,
+            breakReturnsToFlow: false,
+            flowBreakProposal: null,
             pomodorosCompleted: shouldIncrement ? pomodorosCompleted + 1 : pomodorosCompleted,
             mode: targetMode,
             timeLeft: getDuration(targetMode),
@@ -406,8 +643,16 @@ export const useTimeStore = create<TimeState>()(
 
         tick: (sessionToken) => {
           const state = get();
-          if (!state.isRunning || state.sessionEndAt === null) return;
+          if (!state.isRunning) return;
           if (sessionToken !== undefined && sessionToken !== state.sessionToken) return;
+
+          const countUpAnchor = state.overflowStartedAt ?? state.flowStartedAt;
+          if (countUpAnchor !== null) {
+            const countUpSeconds = secondsSince(countUpAnchor, Date.now());
+            if (countUpSeconds !== state.countUpSeconds) set({ countUpSeconds });
+            return;
+          }
+          if (state.sessionEndAt === null) return;
 
           const now = Date.now();
           if (state.sessionEndAt > now) {
@@ -430,6 +675,15 @@ export const useTimeStore = create<TimeState>()(
           const { isRunning, sessionEndAt, timeLeft } = get();
 
           if (!isRunning) {
+            return;
+          }
+
+          const { overflowStartedAt, flowStartedAt, countUpSeconds } = get();
+          const countUpAnchor = overflowStartedAt ?? flowStartedAt;
+          if (countUpAnchor !== null) {
+            const synced = secondsSince(countUpAnchor, now);
+            if (synced !== countUpSeconds) set({ countUpSeconds: synced });
+            await startWorker();
             return;
           }
 
@@ -466,7 +720,7 @@ export const useTimeStore = create<TimeState>()(
 
         applyDurationChange: (previous, next) => {
           const { isRunning, mode, timeLeft } = get();
-          if (isRunning) return;
+          if (isRunning || mode === 'flow') return;
 
           const previousSeconds = previous[mode] * 60;
           const nextSeconds = next[mode] * 60;
@@ -482,7 +736,7 @@ export const useTimeStore = create<TimeState>()(
     },
     {
       name: TIME_STORAGE_KEY,
-      version: 3,
+      version: 4,
       storage: createValidatedJSONStorage<PersistedTimeState>(),
       // While running, timeLeft is derived from sessionEndAt, so it is not
       // persisted; together with write de-duplication this avoids rewriting
@@ -494,6 +748,10 @@ export const useTimeStore = create<TimeState>()(
         isRunning: state.isRunning,
         sessionEndAt: state.sessionEndAt,
         ...(state.isRunning ? {} : { timeLeft: state.timeLeft }),
+        overflowStartedAt: state.overflowStartedAt,
+        flowStartedAt: state.flowStartedAt,
+        ...(state.isRunning ? {} : { countUpSeconds: state.countUpSeconds }),
+        breakReturnsToFlow: state.breakReturnsToFlow,
       }),
       migrate: (persistedState: unknown, version: number): PersistedTimeState =>
         migrateTimeState(persistedState, version),
@@ -501,14 +759,38 @@ export const useTimeStore = create<TimeState>()(
         const data = validatePersisted(TIME_STORAGE_KEY, TimeStoreSchema, persistedState);
         if (!data) return currentState;
 
-        const merged: TimeState = { ...currentState, ...data };
+        const merged: TimeState = {
+          ...currentState,
+          ...data,
+          overflowStartedAt: data.overflowStartedAt ?? null,
+          flowStartedAt: data.flowStartedAt ?? null,
+          countUpSeconds: data.countUpSeconds ?? 0,
+          breakReturnsToFlow: data.breakReturnsToFlow ?? false,
+        };
+        const countUpAnchor =
+          merged.mode === 'flow'
+            ? merged.flowStartedAt
+            : merged.mode === 'pomodoro'
+              ? merged.overflowStartedAt
+              : null;
 
-        if (merged.isRunning && merged.sessionEndAt) {
+        if (merged.isRunning && countUpAnchor !== null) {
+          // Count-up session (Flow / overflow) survives a reload.
+          merged.sessionEndAt = null;
+          merged.overflowStartedAt = merged.mode === 'pomodoro' ? countUpAnchor : null;
+          merged.flowStartedAt = merged.mode === 'flow' ? countUpAnchor : null;
+          merged.countUpSeconds = secondsSince(countUpAnchor, Date.now());
+          merged.timeLeft = 0;
+        } else if (merged.isRunning && merged.sessionEndAt) {
           // Derived while running; catch-up for an elapsed session is done by syncWithWallClock.
+          merged.overflowStartedAt = null;
+          merged.flowStartedAt = null;
           merged.timeLeft = secondsUntil(merged.sessionEndAt, Date.now());
         } else {
           merged.isRunning = false;
           merged.sessionEndAt = null;
+          merged.overflowStartedAt = null;
+          merged.flowStartedAt = null;
           if (data.timeLeft === undefined) {
             merged.timeLeft = getDuration(merged.mode);
           }

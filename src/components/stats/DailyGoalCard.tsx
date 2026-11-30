@@ -4,6 +4,7 @@ import {
   getCurrentStreak,
   getDailyGoalProgress,
 } from '../../utils/historyInsights';
+import { GoalPlant } from './GoalPlant';
 
 const pluralize = (count: number, singular: string) =>
   `${count} ${singular}${count === 1 ? '' : 's'}`;
@@ -27,9 +28,12 @@ export const DailyGoalCard = () => {
   return (
     <section className="goal-card app-surface w-full max-w-md rounded-[28px] p-4 sm:p-5 backdrop-blur-md">
       <div className="flex flex-col items-start gap-2 sm:flex-row sm:items-center sm:justify-between sm:gap-3">
-        <div>
-          <p className="app-eyebrow">Daily Goal</p>
-          <h2 className="app-card-title mt-1">{progress.completed}/{progress.goal} pomodoros</h2>
+        <div className="flex items-center gap-3">
+          <GoalPlant completed={progress.completed} goal={progress.goal} />
+          <div>
+            <p className="app-eyebrow">Daily Goal</p>
+            <h2 className="app-card-title mt-1">{progress.completed}/{progress.goal} pomodoros</h2>
+          </div>
         </div>
 
         <div className="self-start rounded-full border border-white/10 bg-white/10 px-3 py-1 text-[11px] font-semibold uppercase tracking-[0.14em] text-white/80 sm:self-auto">

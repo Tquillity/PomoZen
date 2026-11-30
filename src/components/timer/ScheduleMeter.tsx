@@ -15,6 +15,9 @@ export const ScheduleMeter = () => {
   const timeLeft = useTimeStore((state) => state.timeLeft);
   const resetCycle = useTimeStore((state) => state.resetCycle);
 
+  // Flow is outside the fixed Pomodoro cycle (the timer shows its own caption).
+  if (mode === 'flow') return null;
+
   const currentStep = getCurrentScheduleStep(mode, pomodorosCompleted);
   const progress = getCurrentSessionProgress(mode, timeLeft);
   const currentLabel = getCurrentCycleLabel(mode, pomodorosCompleted);

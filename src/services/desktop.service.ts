@@ -14,9 +14,10 @@ import { listen } from '@tauri-apps/api/event';
 
 import { useSettingsStore } from '../store/useSettingsStore';
 import { useTimeStore } from '../store/useTimeStore';
+import { needsGiveUpConfirmation, requestReset, requestSkip, requestSwitch } from './focusActions';
 import type { TimerMode } from '../types';
 import { getDuration } from '../utils/timerDefaults';
-import { getNextScheduledMode, getScheduledBreakMode } from '../utils/timerSchedule';
+import { getScheduledBreakMode } from '../utils/timerSchedule';
 
 interface TimerSyncPayload {
   mode: TimerMode;
@@ -35,7 +36,7 @@ interface CompletePayload {
   endAt: number;
 }
 
-const TIMER_MODES: readonly TimerMode[] = ['pomodoro', 'short', 'long'];
+const TIMER_MODES: readonly TimerMode[] = ['pomodoro', 'short', 'long', 'flow'];
 
 let initialized = false;
 let lastSyncKey = '';
@@ -51,15 +52,30 @@ const completionMessage = (mode: TimerMode, pomodorosCompleted: number) => {
   return { title: 'Back to Work!', body: "Break is over. Let's focus." };
 };
 
+const OVERFLOW_MESSAGE = {
+  title: "Time's up!",
+  body: 'Keep going if you are in the zone, then press Finish for your break.',
+};
+
 const buildSyncPayload = (): TimerSyncPayload => {
-  const { mode, isRunning, sessionEndAt, timeLeft, pomodorosCompleted } = useTimeStore.getState();
-  const { notificationsEnabled, themeColors } = useSettingsStore.getState();
-  const message = completionMessage(mode, pomodorosCompleted);
+  const { mode, isRunning, sessionEndAt, timeLeft, pomodorosCompleted, overflowStartedAt } =
+    useTimeStore.getState();
+  const { notificationsEnabled, themeColors, overflowEnabled } = useSettingsStore.getState();
+  // With overflow on, a pomodoro does not move on at 00:00, so Rust must
+  // announce "time's up" rather than "take a break".
+  const message =
+    mode === 'pomodoro' && (overflowStartedAt !== null || overflowEnabled)
+      ? OVERFLOW_MESSAGE
+      : completionMessage(mode, pomodorosCompleted);
 
   return {
     mode,
     isRunning,
-    endAt: isRunning ? sessionEndAt : null,
+    // Overflow keeps the original deadline: Rust fires it exactly once
+    // (fired_end_at) and then shows 00:00 while JS counts up. JS ignores the
+    // resulting timer://complete because sessionEndAt is null by then.
+    // Flow has no deadline at all.
+    endAt: isRunning ? (sessionEndAt ?? overflowStartedAt) : null,
     // While running Rust counts down from `endAt`; leaving timeLeft out keeps
     // this payload stable so it is only sent when something really changes.
     timeLeft: isRunning ? 0 : timeLeft,
@@ -91,13 +107,15 @@ const handleAction = (action: string) => {
       void time.startTimer();
     }
   } else if (action === 'skip') {
-    time.switchModeWithSkip(getNextScheduledMode(time.mode, time.pomodorosCompleted));
+    requestSkip();
   } else if (action === 'reset') {
-    time.resetTimer();
+    requestReset();
   } else if (action.startsWith('mode:')) {
     const mode = action.slice(5) as TimerMode;
     if (TIMER_MODES.includes(mode) && mode !== time.mode) {
-      time.setMode(mode);
+      // Commitment mode asks first (the dialog is in the main window).
+      if (needsGiveUpConfirmation()) requestSwitch(mode);
+      else time.setMode(mode);
     }
   }
 };
