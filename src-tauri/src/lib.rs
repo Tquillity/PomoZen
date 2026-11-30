@@ -16,6 +16,9 @@ pub fn run() {
         .plugin(tauri_plugin_window_state::Builder::default().build())
         // Bridges the web `Notification` API to native OS notifications.
         .plugin(tauri_plugin_notification::init())
+        // Signed auto-updates from GitHub Releases, and relaunch after install.
+        .plugin(tauri_plugin_updater::Builder::new().build())
+        .plugin(tauri_plugin_process::init())
         .run(tauri::generate_context!())
         .expect("error while running PomoZen");
 }
