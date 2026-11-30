@@ -38,7 +38,10 @@ export const ZenPlayer = () => {
     zenLayers.forEach(({ track, volume }) => {
       let audio = players.get(track);
       if (!audio) {
-        audio = new Audio(ZEN_TRACK_SOURCES[track]);
+        // Don't download the (multi-MB) loop until it actually plays.
+        audio = new Audio();
+        audio.preload = 'none';
+        audio.src = ZEN_TRACK_SOURCES[track];
         audio.loop = true;
         players.set(track, audio);
       }

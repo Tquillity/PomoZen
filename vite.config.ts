@@ -45,6 +45,7 @@ const WEB_ONLY_PUBLIC_FILES = [
   'sitemap.xml',
   'PomoZen.png',
   'apple-touch-icon.png',
+  'pwa-maskable-512x512.png',
 ];
 
 const desktopPruneWebOnlyFiles = (): Plugin => {
@@ -70,11 +71,14 @@ export default defineConfig(({ mode }) => {
   const webOnlyPlugins = [
     VitePWA({
       registerType: 'autoUpdate',
+      // A plain <script> in <head> blocks rendering; defer the SW registration.
+      injectRegister: 'script-defer',
       includeAssets: [
         'favicon.png', 
         'apple-touch-icon.png', 
         'pwa-192x192.png', 
-        'pwa-512x512.png'
+        'pwa-512x512.png',
+        'pwa-maskable-512x512.png'
       ],
       workbox: {
         navigateFallbackDenylist: [/^\/pomo-ads\.html/],
@@ -82,7 +86,8 @@ export default defineConfig(({ mode }) => {
         clientsClaim: true,
         skipWaiting: true,
         globPatterns: ['**/*.{js,css,html,ico,png,svg}'],
-        globIgnores: ['**/pomo-ads.html'],
+        // PomoZen.png is only the social-preview image; don't precache it.
+        globIgnores: ['**/pomo-ads.html', '**/PomoZen.png'],
         runtimeCaching: [
           {
             urlPattern: ({ url }) => url.pathname.includes('pomo-ads.html'),
@@ -123,7 +128,14 @@ export default defineConfig(({ mode }) => {
           {
             src: 'pwa-512x512.png',
             sizes: '512x512',
-            type: 'image/png'
+            type: 'image/png',
+            purpose: 'any'
+          },
+          {
+            src: 'pwa-maskable-512x512.png',
+            sizes: '512x512',
+            type: 'image/png',
+            purpose: 'maskable'
           }
         ]
       }

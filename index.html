@@ -22,12 +22,40 @@
       });
     </script>
 
-    <script async src="https://www.googletagmanager.com/gtag/js?id=G-TQEKQ32WBZ"></script>
     <script>
       window.dataLayer = window.dataLayer || [];
       function gtag(){dataLayer.push(arguments);}
       gtag('js', new Date());
       gtag('config', 'G-TQEKQ32WBZ');
+      window.dataLayer.push({'gtm.start': new Date().getTime(), event: 'gtm.js'});
+      // Analytics/GTM are not needed to render the timer, so their ~300 KB of
+      // script loads after the page is interactive: on the first interaction,
+      // or once the browser is idle a few seconds after load. Calls made
+      // before then are queued in dataLayer and replayed by the scripts.
+      (function (w, d) {
+        var loaded = false;
+        var events = ['pointerdown', 'keydown', 'touchstart', 'scroll'];
+        function add(src) {
+          var s = d.createElement('script');
+          s.async = true;
+          s.src = src;
+          d.head.appendChild(s);
+        }
+        function load() {
+          if (loaded) return;
+          loaded = true;
+          events.forEach(function (e) { w.removeEventListener(e, load, true); });
+          add('https://www.googletagmanager.com/gtag/js?id=G-TQEKQ32WBZ');
+          add('https://www.googletagmanager.com/gtm.js?id=GTM-P7W5JCW8');
+        }
+        events.forEach(function (e) { w.addEventListener(e, load, { capture: true, passive: true, once: true }); });
+        w.addEventListener('load', function () {
+          setTimeout(function () {
+            if (w.requestIdleCallback) w.requestIdleCallback(load, { timeout: 2000 });
+            else load();
+          }, 4000);
+        });
+      })(window, document);
     </script>
     <!-- web-only:end -->
 
@@ -110,13 +138,6 @@
       }
     </script>
 
-    <!-- web-only:start -->
-    <script>(function(w,d,s,l,i){w[l]=w[l]||[];w[l].push({'gtm.start':
-    new Date().getTime(),event:'gtm.js'});var f=d.getElementsByTagName(s)[0],
-    j=d.createElement(s),dl=l!='dataLayer'?'&l='+l:'';j.async=true;j.src=
-    'https://www.googletagmanager.com/gtm.js?id='+i+dl;f.parentNode.insertBefore(j,f);
-    })(window,document,'script','dataLayer','GTM-P7W5JCW8');</script>
-    <!-- web-only:end -->
   </head>
   <body>
     <!-- web-only:start -->
