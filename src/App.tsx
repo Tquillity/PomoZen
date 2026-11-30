@@ -7,6 +7,7 @@ import { TimerDisplay } from './components/timer/TimerDisplay';
 import { TimerControls } from './components/timer/TimerControls';
 import { ModeSwitcher } from './components/timer/ModeSwitcher';
 import { ScheduleMeter } from './components/timer/ScheduleMeter';
+import { TimerErrorBanner } from './components/timer/TimerErrorBanner';
 import { ZenPlayer } from './components/sound/ZenPlayer';
 import { VisualBell } from './components/common/VisualBell';
 import { ErrorBoundary } from './components/common/ErrorBoundary';
@@ -191,6 +192,7 @@ function App() {
 
           <ModeSwitcher onDirtySwitch={handleDirtySwitch} />
           <ScheduleMeter />
+          <TimerErrorBanner />
           
           <div className="shrink-0">
             <TimerDisplay />

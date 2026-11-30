@@ -104,14 +104,16 @@ const handleAction = (action: string) => {
 
 /**
  * Rust reached the deadline. If the (possibly throttled) JS timer has not
- * finished this session yet, finish it now through the normal tick path so
- * the alarm sound, stats and auto-start all run exactly once.
+ * finished this session yet, finish it now through the wall-clock sync path
+ * (which completes at most once per session) so the alarm sound, stats and
+ * auto-start all run exactly once.
  */
 const handleRustComplete = ({ endAt }: CompletePayload) => {
   const time = useTimeStore.getState();
   if (!time.isRunning || time.sessionEndAt === null) return;
   if (Math.abs(time.sessionEndAt - endAt) > 1000) return;
-  time.tick(Math.max(1, time.timeLeft));
+  // Rust may fire a few ms before JS's own clock reaches the deadline.
+  void time.syncWithWallClock(Math.max(Date.now(), time.sessionEndAt));
 };
 
 /** Open external links in the system browser instead of a webview window. */
