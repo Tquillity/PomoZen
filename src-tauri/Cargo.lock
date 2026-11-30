@@ -3055,6 +3055,8 @@ name = "pomozen"
 version = "1.4.0"
 dependencies = [
  "notify-rust",
+ "reqwest",
+ "rustls",
  "serde",
  "serde_json",
  "tauri",
@@ -3068,6 +3070,9 @@ dependencies = [
  "tauri-plugin-single-instance",
  "tauri-plugin-updater",
  "tauri-plugin-window-state",
+ "tauri-winrt-notification",
+ "windows-sys 0.61.2",
+ "zbus 6.5.0",
 ]
 
 [[package]]

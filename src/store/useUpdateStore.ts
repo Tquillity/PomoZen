@@ -2,6 +2,9 @@ import { create } from 'zustand';
 
 export type UpdateStatus = 'idle' | 'checking' | 'available' | 'downloading' | 'ready' | 'error';
 
+/** Result of the last update check (for "You're up to date"). */
+export type UpdateCheckOutcome = 'up-to-date' | 'available' | 'error';
+
 interface UpdateState {
   status: UpdateStatus;
   version: string | null;
@@ -9,6 +12,8 @@ interface UpdateState {
   progress: number;
   error: string | null;
   dismissed: boolean;
+  lastOutcome: UpdateCheckOutcome | null;
+  lastCheckedAt: number | null;
   setState: (partial: Partial<Omit<UpdateState, 'setState'>>) => void;
 }
 
@@ -20,5 +25,7 @@ export const useUpdateStore = create<UpdateState>((set) => ({
   progress: 0,
   error: null,
   dismissed: false,
+  lastOutcome: null,
+  lastCheckedAt: null,
   setState: (partial) => set(partial),
 }));

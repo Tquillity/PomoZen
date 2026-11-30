@@ -10,6 +10,11 @@ interface TimerSnapshot {
   remaining: number;
   total: number;
   color: string | null;
+  /** Flow or overflow: show `elapsed` instead of `remaining`. */
+  countUp?: boolean;
+  overflow?: boolean;
+  elapsed?: number;
+  intention?: string | null;
 }
 
 const MODE_LABELS: Record<TimerMode, string> = {
@@ -21,6 +26,14 @@ const MODE_LABELS: Record<TimerMode, string> = {
 
 const formatClock = (secs: number) =>
   `${String(Math.floor(secs / 60)).padStart(2, '0')}:${String(secs % 60).padStart(2, '0')}`;
+
+/** "12:34", "+03:12" while overflowing, "--:--" before the first state. */
+const snapshotClock = (snapshot: TimerSnapshot | null) => {
+  if (!snapshot) return '--:--';
+  if (snapshot.overflow) return `+${formatClock(snapshot.elapsed ?? 0)}`;
+  if (snapshot.countUp) return formatClock(snapshot.elapsed ?? 0);
+  return formatClock(snapshot.remaining);
+};
 
 const runAction = (action: string) => {
   void invoke('desktop_action', { action }).catch(() => {});
@@ -60,8 +73,10 @@ export const MiniTimer = () => {
   }, [snapshot?.color]);
 
   const isRunning = snapshot?.isRunning ?? false;
-  const label = snapshot ? MODE_LABELS[snapshot.mode] ?? 'Focus' : 'PomoZen';
-  const progress = snapshot && snapshot.total > 0 ? 1 - snapshot.remaining / snapshot.total : 0;
+  const label = snapshot ? (snapshot.overflow ? 'Overflow' : MODE_LABELS[snapshot.mode] ?? 'Focus') : 'PomoZen';
+  const progress =
+    snapshot && !snapshot.countUp && snapshot.total > 0 ? 1 - snapshot.remaining / snapshot.total : 0;
+  const intention = snapshot?.intention?.trim() || null;
 
   return (
     <div
@@ -75,12 +90,17 @@ export const MiniTimer = () => {
           role="timer"
           aria-live="off"
         >
-          {snapshot ? formatClock(snapshot.remaining) : '--:--'}
+          {snapshotClock(snapshot)}
         </span>
         <span data-tauri-drag-region className="mt-1 truncate text-xs font-semibold uppercase tracking-wider text-white/80">
           {label}
           {snapshot && !isRunning ? ' · paused' : ''}
         </span>
+        {intention && (
+          <span data-tauri-drag-region className="truncate text-[11px] leading-tight text-white/80" title={intention}>
+            {intention}
+          </span>
+        )}
       </div>
 
       <button
