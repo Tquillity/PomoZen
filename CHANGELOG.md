@@ -8,6 +8,19 @@ workflow copies the section for each version into the GitHub release and into
 the update notes the app shows before it installs an update, so every release
 needs a section here.
 
+## [1.6.3] - 2026-11-30
+
+### Changed
+- On wide screens the break idea card is now its own movable block, separate
+  from the timer. By default it sits under the daily goal, or above the tasks
+  when the goal is docked under the timer. Like the other blocks, it snaps into
+  place, remembers where you put it, and follows the layout lock. It only
+  appears during breaks.
+
+### Fixed
+- Moved blocks now keep their positions after the app restarts. Before this
+  fix, the layout reset unless every block had been moved.
+
 ## [1.6.2] - 2026-11-30
 
 ### Added

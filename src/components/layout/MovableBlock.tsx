@@ -11,11 +11,13 @@ interface MovableBlockProps {
   handle?: 'top' | 'left';
   /** Extra controls shown next to the drag handle while unlocked. */
   actions?: ReactNode;
+  /** Hide the whole block (handle included) while its content renders nothing. */
+  hideWhenEmpty?: boolean;
   children: ReactNode;
 }
 
 /** A layout block that can be dragged on wide screens while the layout is unlocked. */
-export const MovableBlock = ({ id, label, className, handle = 'top', actions, children }: MovableBlockProps) => {
+export const MovableBlock = ({ id, label, className, handle = 'top', actions, hideWhenEmpty = false, children }: MovableBlockProps) => {
   const { blockRef, movable, dragging, style, handleProps } = useDraggableBlock(id);
 
   return (
@@ -26,6 +28,7 @@ export const MovableBlock = ({ id, label, className, handle = 'top', actions, ch
       className={clsx(
         className,
         'relative',
+        hideWhenEmpty && '[&:not(:has([data-block-body]>*))]:hidden',
         movable && 'rounded-[32px] outline-2 outline-dashed outline-offset-8 outline-white/35',
         dragging && 'z-40 outline-white/70'
       )}
@@ -58,7 +61,7 @@ export const MovableBlock = ({ id, label, className, handle = 'top', actions, ch
         {actions}
         </div>
       )}
-      {children}
+      {hideWhenEmpty ? <div data-block-body className="contents">{children}</div> : children}
     </div>
   );
 };

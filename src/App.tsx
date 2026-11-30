@@ -19,6 +19,7 @@ import { SessionAnnouncer } from './components/common/SessionAnnouncer';
 import { DataSafetyNotices } from './components/common/DataSafetyNotices';
 import { SwitchModeModal } from './components/modals/SwitchModeModal';
 import { FocusExtras } from './components/focus/FocusExtras';
+import { BreakCoach } from './components/focus/BreakCoach';
 import { ShortcutCheatSheet } from './components/modals/ShortcutCheatSheet';
 import { CommandPalette } from './components/common/CommandPalette';
 import { MountWhenOpened } from './components/common/MountWhenOpened';
@@ -177,7 +178,7 @@ function App() {
       label="Daily goal"
       className={clsx(
         'w-full flex justify-center shrink-0',
-        goalDocked && isWide ? 'mt-2 xl:w-auto' : 'xl:col-start-1 xl:row-start-2 xl:w-auto xl:justify-self-end xl:self-center'
+        goalDocked && isWide ? 'mt-2 xl:w-auto' : 'xl:w-auto'
       )}
       actions={
         <button
@@ -192,6 +193,14 @@ function App() {
       <DailyGoalCard />
     </MovableBlock>
   );
+
+  // On wide screens the break idea card is its own movable block: under the
+  // daily goal, or above the tasks when the goal is docked under the timer.
+  const breakBlock = isWide ? (
+    <MovableBlock id="breakIdea" label="Break idea" hideWhenEmpty className="w-auto">
+      <BreakCoach />
+    </MovableBlock>
+  ) : null;
 
   return (
     <div className="h-screen w-full flex flex-col items-center transition-colors duration-500 relative overflow-hidden bg-(--theme-bg)">
@@ -275,23 +284,34 @@ function App() {
             <TimerControls />
           </div>
 
-          <FocusExtras />
+          <FocusExtras includeBreakCoach={!isWide} />
 
           {goalDocked && isWide && goalBlock}
           </MovableBlock>
 
-          {!(goalDocked && isWide) && goalBlock}
+          {!isWide && goalBlock}
+          {isWide && !goalDocked && (
+            <div className="xl:col-start-1 xl:row-start-2 xl:flex xl:h-full xl:min-h-0 xl:flex-col xl:items-end xl:justify-center xl:gap-8 xl:justify-self-end">
+              {goalBlock}
+              {breakBlock}
+            </div>
+          )}
 
-          <MovableBlock
-            id="right"
-            label="Tasks"
+          <div
             className={clsx(
-              'w-full flex justify-center shrink-0 mb-4 xl:row-start-2 xl:mb-0 xl:h-full xl:min-h-0 xl:w-auto xl:justify-self-start',
+              'contents xl:row-start-2 xl:flex xl:h-full xl:min-h-0 xl:flex-col xl:items-start xl:gap-8 xl:justify-self-start',
               goalDocked ? 'xl:col-start-2' : 'xl:col-start-3'
             )}
           >
-            <TaskBoard />
-          </MovableBlock>
+            {goalDocked && breakBlock}
+            <MovableBlock
+              id="right"
+              label="Tasks"
+              className="w-full flex justify-center shrink-0 mb-4 xl:mb-0 xl:min-h-0 xl:flex-1 xl:w-auto"
+            >
+              <TaskBoard />
+            </MovableBlock>
+          </div>
 
           {SEOContent && (
             <div className="shrink-0 w-full xl:col-span-full">
