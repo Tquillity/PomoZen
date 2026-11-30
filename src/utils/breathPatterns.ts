@@ -1,3 +1,5 @@
+import { GUIDED_CLIP_TEXT, GUIDED_ROUTINES } from './guidedRoutines';
+import type { GuidedClip, GuidedRoutine } from './guidedRoutines';
 /**
  * Guided breathing patterns. Each pattern is a list of phases; a phase points
  * at a voice clip, so adding a technique only needs a new entry here (and its
@@ -54,14 +56,32 @@ export type BreathClip = keyof typeof BREATH_CLIP_TEXT;
 
 export const BREATH_CLIPS = Object.keys(BREATH_CLIP_TEXT) as BreathClip[];
 
+/** Any bundled voice clip: breathing or guided routines. */
+export type VoiceClip = BreathClip | GuidedClip;
+
+export const VOICE_CLIP_TEXT: Record<VoiceClip, string> = { ...BREATH_CLIP_TEXT, ...GUIDED_CLIP_TEXT };
+
+export const VOICE_CLIPS = Object.keys(VOICE_CLIP_TEXT) as VoiceClip[];
+
 /** How the visual guide moves during a phase. */
 export type BreathMotion = 'expand' | 'contract' | 'still';
+
+/** A clip played inside a phase: `at` is a fraction (0..1) of the phase, or negative seconds before its end. */
+export interface PhaseCue {
+  at: number;
+  clip: VoiceClip;
+}
 
 export interface BreathPhase {
   label: string;
   seconds: number;
-  clip: BreathClip;
+  /** Spoken as the phase starts; null for a silent phase. */
+  clip: VoiceClip | null;
   motion: BreathMotion;
+  /** Extra clips inside the phase (e.g. "Halfway"). */
+  cues?: readonly PhaseCue[];
+  /** Shows a ring that empties over the phase. */
+  timer?: boolean;
   /** Circle size at the end of the phase (0.5 empty ... 1 full). Defaults by motion. */
   scale?: number;
   /** Not changed by the pace (e.g. quick energizing breaths stay quick). */
@@ -87,11 +107,15 @@ export type BreathPatternId =
   | 'bee';
 
 export interface BreathPattern {
-  id: BreathPatternId;
+  id: string;
   name: string;
   /** One line on what it is good for. */
   summary: string;
-  intro: BreathClip;
+  intro: VoiceClip;
+  /** Spoken at the end (default: the breathing "finish"). */
+  outro?: VoiceClip;
+  /** Play this many rounds regardless of the chosen minutes (guided routines play once). */
+  fixedRounds?: number;
   /** Seconds reserved for the intro when its clip length is unknown. */
   introSeconds: number;
   phases: readonly BreathPhase[];
@@ -115,7 +139,7 @@ const quickPair = [
   { ...phase('Out', 1.5, 'out-quick', 'contract'), scale: 0.6, fixed: true },
 ];
 
-export const BREATH_PATTERNS: readonly BreathPattern[] = [
+export const BREATH_PATTERNS: readonly (BreathPattern & { id: BreathPatternId })[] = [
   {
     id: 'box',
     name: 'Box breathing',
@@ -221,16 +245,37 @@ export const BREATH_PATTERNS: readonly BreathPattern[] = [
   },
 ];
 
+/** A guided routine as a pattern that plays once, so it runs on the same player. */
+export const routineAsPattern = (routine: GuidedRoutine): BreathPattern => ({
+  id: routine.id,
+  name: routine.name,
+  summary: routine.paceHint,
+  intro: routine.intro,
+  introSeconds: routine.introSeconds,
+  outro: routine.outro,
+  fixedRounds: 1,
+  phases: routine.steps,
+  instructions: `${routine.name}. ${VOICE_CLIP_TEXT[routine.intro]}`,
+});
+
+export const ROUTINE_PATTERNS: readonly BreathPattern[] = GUIDED_ROUTINES.map(routineAsPattern);
+
 export const DEFAULT_BREATH_PATTERN: BreathPatternId = 'box';
 
 export const BREATH_PATTERN_IDS = BREATH_PATTERNS.map((p) => p.id);
 
-export const getBreathPattern = (id: BreathPatternId): BreathPattern =>
+export const getBreathPattern = (id: BreathPatternId): BreathPattern & { id: BreathPatternId } =>
   BREATH_PATTERNS.find((p) => p.id === id) ?? BREATH_PATTERNS[0];
 
 /** Clips a pattern needs: its intro, its phases and the shared finish. */
-export const clipsForPattern = (pattern: BreathPattern): BreathClip[] => [
-  ...new Set<BreathClip>([pattern.intro, ...pattern.phases.map((p) => p.clip), 'finish']),
+export const outroOf = (pattern: BreathPattern): VoiceClip => pattern.outro ?? 'finish';
+
+export const clipsForPattern = (pattern: BreathPattern): VoiceClip[] => [
+  ...new Set<VoiceClip>([
+    pattern.intro,
+    ...pattern.phases.flatMap((p) => [...(p.clip ? [p.clip] : []), ...(p.cues ?? []).map((c) => c.clip)]),
+    outroOf(pattern),
+  ]),
 ];
 
 /** Pace multipliers for phase lengths; ratios between phases stay the same. */
@@ -257,6 +302,8 @@ export const clampBreathPace = (value: number): number => {
 
 /** Shortest phase allowed when the clip length is unknown (system voice). */
 export const MIN_PHASE_SECONDS = 1;
+/** Shortest silent phase. */
+export const SILENT_MIN_SECONDS = 0.25;
 /** Pause a phase must leave after its voice clip before the next cue. */
 export const PHASE_GAP_SECONDS = 0.5;
 
@@ -268,7 +315,7 @@ export const PHASE_GAP_SECONDS = 0.5;
 export const withPace = (
   pattern: BreathPattern,
   pace: number,
-  minSeconds: (clip: BreathClip) => number = () => MIN_PHASE_SECONDS
+  minSeconds: (clip: VoiceClip) => number = () => MIN_PHASE_SECONDS
 ): BreathPattern => {
   const factor = clampBreathPace(pace);
   return {
@@ -277,7 +324,7 @@ export const withPace = (
       ...p,
       seconds: Math.max(
         p.fixed ? p.seconds : Math.round(p.seconds * factor * 4) / 4,
-        Math.ceil(minSeconds(p.clip) * 4) / 4
+        p.clip ? Math.ceil(minSeconds(p.clip) * 4) / 4 : SILENT_MIN_SECONDS
       ),
     })),
   };
@@ -324,15 +371,17 @@ export const cycleSeconds = (pattern: BreathPattern) =>
 
 /** Whole rounds closest to the chosen length (box: 1 min = 4 rounds). */
 export const roundsFor = (pattern: BreathPattern, minutes: number) =>
+  pattern.fixedRounds ??
   Math.max(1, Math.round((clampBreathMinutes(minutes) * 60) / cycleSeconds(pattern)));
 
 export interface BreathEvent {
   /** Seconds from the start of the session. */
   at: number;
-  clip: BreathClip;
+  clip: VoiceClip | null;
   /** Text shown and spoken. */
   text: string;
-  kind: 'intro' | 'phase' | 'outro';
+  /** 'cue' events are spoken only; they don't change the visual step. */
+  kind: 'intro' | 'phase' | 'cue' | 'outro';
   /** Present for phase events. */
   phase?: BreathPhase;
   /** 1-based round number for phase events. */
@@ -354,16 +403,24 @@ export const buildBreathSchedule = (
 ): BreathSchedule => {
   const rounds = roundsFor(pattern, minutes);
   const events: BreathEvent[] = [
-    { at: 0, clip: pattern.intro, text: BREATH_CLIP_TEXT[pattern.intro], kind: 'intro' },
+    { at: 0, clip: pattern.intro, text: VOICE_CLIP_TEXT[pattern.intro], kind: 'intro' },
   ];
   let at = introSeconds;
   for (let round = 1; round <= rounds; round += 1) {
     for (const p of pattern.phases) {
       events.push({ at, clip: p.clip, text: p.label, kind: 'phase', phase: p, round });
+      (p.cues ?? []).forEach((cue) => {
+        const offset = cue.at >= 0 ? cue.at * p.seconds : p.seconds + cue.at;
+        if (offset > 0 && offset < p.seconds) {
+          events.push({ at: at + offset, clip: cue.clip, text: VOICE_CLIP_TEXT[cue.clip], kind: 'cue', round });
+        }
+      });
       at += p.seconds;
     }
   }
-  events.push({ at, clip: 'finish', text: BREATH_CLIP_TEXT.finish, kind: 'outro' });
+  const outro = outroOf(pattern);
+  events.push({ at, clip: outro, text: VOICE_CLIP_TEXT[outro], kind: 'outro' });
+  events.sort((a, b) => a.at - b.at);
   return { events, rounds, totalSeconds: at };
 };
 

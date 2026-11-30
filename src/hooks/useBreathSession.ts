@@ -4,7 +4,7 @@ import type { BreathSession } from '../services/breathGuide.service';
 import { useSettingsStore } from '../store/useSettingsStore';
 import { getBreathPattern } from '../utils/breathPatterns';
 import { DEFAULT_BREATH_PACE, ORB_EMPTY, orbScaleFor } from '../utils/breathPatterns';
-import type { BreathEvent, BreathSchedule } from '../utils/breathPatterns';
+import type { BreathEvent, BreathPattern, BreathSchedule } from '../utils/breathPatterns';
 
 export type BreathStatus = 'idle' | 'preparing' | 'running' | 'done';
 
@@ -18,8 +18,27 @@ export interface BreathSessionState {
   stop: () => void;
 }
 
-/** Drives a guided breathing session with the user's saved breathing settings. */
-export const useBreathSession = (): BreathSessionState => {
+export interface SessionConfig {
+  pattern: BreathPattern;
+  minutes: number;
+  pace: number;
+}
+
+/** The saved breathing technique, length and pace. */
+const breathingConfig = (): SessionConfig => {
+  const settings = useSettingsStore.getState();
+  return {
+    pattern: getBreathPattern(settings.breathPattern),
+    minutes: settings.breathMinutes,
+    pace: settings.breathPace[settings.breathPattern] ?? DEFAULT_BREATH_PACE,
+  };
+};
+
+/**
+ * Drives a guided session (breathing by default, or a routine via `getConfig`)
+ * with the user's saved voice and background.
+ */
+export const useBreathSession = (getConfig: () => SessionConfig = breathingConfig): BreathSessionState => {
   const [status, setStatus] = useState<BreathStatus>('idle');
   const [event, setEvent] = useState<BreathEvent | null>(null);
   const [schedule, setSchedule] = useState<BreathSchedule | null>(null);
@@ -37,12 +56,12 @@ export const useBreathSession = (): BreathSessionState => {
     setEvent(null);
     setOrbScale(ORB_EMPTY);
     const session = startBreathSession({
-      pattern: getBreathPattern(settings.breathPattern),
-      minutes: settings.breathMinutes,
-      pace: settings.breathPace[settings.breathPattern] ?? DEFAULT_BREATH_PACE,
+      ...getConfig(),
       voice: settings.breathVoiceEnabled ? settings.breathVoice : null,
       background: settings.breathBackground,
       onEvent: (next) => {
+        // Cues inside a step are spoken only.
+        if (next.kind === 'cue') return;
         setEvent(next);
         const target = next.phase ? orbScaleFor(next.phase) : null;
         if (target !== null) setOrbScale(target);

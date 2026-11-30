@@ -6,7 +6,7 @@ import { useSettingsStore } from '../store/useSettingsStore';
 import { useTimeStore } from '../store/useTimeStore';
 import { BREAK_CATEGORIES, BREAK_IDEAS, getBreakIdea, getBreakIdeasFor } from '../utils/breakIdeas';
 import {
-  BREATH_CLIP_TEXT,
+  VOICE_CLIP_TEXT,
   BREATH_PATTERNS,
   buildBreathSchedule,
   clampBreathMinutes,
@@ -86,7 +86,7 @@ describe('breathing patterns', () => {
 
   it('has text for every clip a pattern uses', () => {
     BREATH_PATTERNS.forEach((pattern) =>
-      clipsForPattern(pattern).forEach((clip) => expect(BREATH_CLIP_TEXT[clip]).toBeTruthy())
+      clipsForPattern(pattern).forEach((clip) => expect(VOICE_CLIP_TEXT[clip]).toBeTruthy())
     );
   });
 });

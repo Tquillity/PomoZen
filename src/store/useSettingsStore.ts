@@ -11,6 +11,7 @@ import {
   DEFAULT_BREATH_VOICE,
 } from '../utils/breathPatterns';
 import type { BreathPatternId, BreathVoice } from '../utils/breathPatterns';
+import type { GuidedRoutineId } from '../utils/guidedRoutines';
 import { DEFAULT_FLOW_COLOR } from '../utils/focusModes';
 import { MAX_ZEN_LAYERS, SettingsStoreSchema } from '../utils/persistSchemas';
 import { createValidatedJSONStorage, isRecord, validatePersisted } from '../utils/persistence';
@@ -87,6 +88,8 @@ interface SettingsState {
   breathBackground: BreathBackground;
   /** Pace per technique (0.75 faster ... 1.5 slower); missing means normal. */
   breathPace: Partial<Record<BreathPatternId, number>>;
+  /** Pace per guided routine (exercises, stretches, eye care, mindfulness). */
+  routinePace: Partial<Record<GuidedRoutineId, number>>;
   /** Soft tick every second during focus. */
   tickingEnabled: boolean;
   /** First-run onboarding finished or dismissed. */
@@ -125,6 +128,7 @@ interface SettingsState {
   setBreathPattern: (pattern: BreathPatternId) => void;
   setBreathBackground: (background: BreathBackground) => void;
   setBreathPace: (pattern: BreathPatternId, pace: number) => void;
+  setRoutinePace: (routine: GuidedRoutineId, pace: number) => void;
   toggleTicking: () => void;
   completeOnboarding: () => void;
   setLongBreakInterval: (interval: number) => void;
@@ -229,6 +233,7 @@ type PersistedSettingsState = Pick<
   | 'breathPattern'
   | 'breathBackground'
   | 'breathPace'
+  | 'routinePace'
   | 'tickingEnabled'
   | 'onboarded'
   | 'longBreakInterval'
@@ -353,6 +358,7 @@ export const useSettingsStore = create<SettingsState>()(
       breathPattern: DEFAULT_BREATH_PATTERN,
       breathBackground: DEFAULT_BREATH_BACKGROUND,
       breathPace: {},
+      routinePace: {},
       tickingEnabled: false,
       onboarded: false,
       longBreakInterval: DEFAULT_LONG_BREAK_INTERVAL,
@@ -421,6 +427,8 @@ export const useSettingsStore = create<SettingsState>()(
       setBreathBackground: (background) => set({ breathBackground: background }),
       setBreathPace: (pattern, pace) =>
         set((state) => ({ breathPace: { ...state.breathPace, [pattern]: clampBreathPace(pace) } })),
+      setRoutinePace: (routine, pace) =>
+        set((state) => ({ routinePace: { ...state.routinePace, [routine]: clampBreathPace(pace) } })),
       toggleTicking: () => set((state) => ({ tickingEnabled: !state.tickingEnabled })),
       completeOnboarding: () => set({ onboarded: true }),
       setZenStrategy: (strategy) => set({ zenStrategy: strategy }),
@@ -476,6 +484,7 @@ export const useSettingsStore = create<SettingsState>()(
               breathPattern: DEFAULT_BREATH_PATTERN,
               breathBackground: DEFAULT_BREATH_BACKGROUND,
               breathPace: {},
+              routinePace: {},
               tickingEnabled: false,
               longBreakInterval: DEFAULT_LONG_BREAK_INTERVAL,
               intentionPromptEnabled: true
@@ -538,6 +547,7 @@ export const useSettingsStore = create<SettingsState>()(
         breathPattern: state.breathPattern,
         breathBackground: state.breathBackground,
         breathPace: state.breathPace,
+        routinePace: state.routinePace,
         tickingEnabled: state.tickingEnabled,
         onboarded: state.onboarded,
         longBreakInterval: state.longBreakInterval,

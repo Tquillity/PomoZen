@@ -1,6 +1,7 @@
 import { getBreathClipUrl, hasBreathClips } from '../utils/breathClips';
 import {
   buildBreathSchedule,
+  VOICE_CLIP_TEXT,
   clipsForPattern,
   MIN_PHASE_SECONDS,
   ORB_EMPTY,
@@ -9,7 +10,7 @@ import {
   PHASE_GAP_SECONDS,
   withPace,
 } from '../utils/breathPatterns';
-import type { BreathClip, BreathEvent, BreathPattern, BreathSchedule, BreathVoice } from '../utils/breathPatterns';
+import type { BreathEvent, BreathPattern, BreathSchedule, BreathVoice, VoiceClip } from '../utils/breathPatterns';
 import type { BreathBackground } from '../store/useSettingsStore';
 import { ZEN_TRACK_SOURCES } from './sound.service';
 
@@ -103,7 +104,7 @@ const waitForRunning = async (ctx: AudioContext) => {
   return (ctx.state as AudioContextState) === 'running';
 };
 
-const loadClip = async (ctx: AudioContext, voice: BreathVoice, clip: BreathClip): Promise<AudioBuffer> => {
+const loadClip = async (ctx: AudioContext, voice: BreathVoice, clip: VoiceClip): Promise<AudioBuffer> => {
   const src = getBreathClipUrl(voice, clip);
   if (!src) throw new Error(`Missing breath clip ${voice}/${clip}`);
   const cached = bufferCache.get(src);
@@ -116,7 +117,7 @@ const loadClip = async (ctx: AudioContext, voice: BreathVoice, clip: BreathClip)
   return buffer;
 };
 
-const loadClips = async (ctx: AudioContext, voice: BreathVoice, clips: BreathClip[]) => {
+const loadClips = async (ctx: AudioContext, voice: BreathVoice, clips: VoiceClip[]) => {
   const buffers = await Promise.all(clips.map((clip) => loadClip(ctx, voice, clip)));
   return new Map(clips.map((clip, i) => [clip, buffers[i]] as const));
 };
@@ -231,7 +232,7 @@ export const startBreathSession = (options: BreathSessionOptions): BreathSession
   // Ambient tracks start right away for the same reason.
   cleanups.push(startAmbient(background));
 
-  const prepareVoice = async (): Promise<Map<BreathClip, AudioBuffer> | null> => {
+  const prepareVoice = async (): Promise<Map<VoiceClip, AudioBuffer> | null> => {
     if (!voice) return null;
     if (!ctx) {
       useSystemVoice = hasSpeech();
@@ -256,7 +257,7 @@ export const startBreathSession = (options: BreathSessionOptions): BreathSession
     }
   };
 
-  const run = (buffers: Map<BreathClip, AudioBuffer> | null): BreathSchedule => {
+  const run = (buffers: Map<VoiceClip, AudioBuffer> | null): BreathSchedule => {
     const introClip = buffers?.get(pattern.intro);
     const introSeconds = introClip
       ? Math.max(pattern.introSeconds, introClip.duration + INTRO_GAP_SECONDS)
@@ -275,7 +276,7 @@ export const startBreathSession = (options: BreathSessionOptions): BreathSession
       gain.gain.value = VOICE_GAIN;
       gain.connect(ctx.destination);
       const sources = schedule.events.flatMap((event) => {
-        const buffer = buffers.get(event.clip);
+        const buffer = event.clip ? buffers.get(event.clip) : undefined;
         if (!buffer) return [];
         const source = ctx.createBufferSource();
         source.buffer = buffer;
@@ -321,7 +322,7 @@ export const startBreathSession = (options: BreathSessionOptions): BreathSession
     schedule.events.forEach((event) =>
       fireAt(event.at, () => {
         options.onEvent(event);
-        if (useSystemVoice) speak(event.text);
+        if (useSystemVoice && event.clip) speak(VOICE_CLIP_TEXT[event.clip]);
       })
     );
     fireAt(schedule.totalSeconds + OUTRO_SECONDS, () => {
