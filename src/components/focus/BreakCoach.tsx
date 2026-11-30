@@ -2,9 +2,11 @@ import { useState } from 'react';
 import { useSettingsStore } from '../../store/useSettingsStore';
 import { useTimeStore } from '../../store/useTimeStore';
 import { getBreakCategoryInfo, getBreakIdea } from '../../utils/breakIdeas';
-import { BreakCategoryIcon } from './BreakCategoryIcon';
 import { BreakCategoryPicker } from './BreakCategoryPicker';
+import { hasBreathClips } from '../../utils/breathClips';
+import { clipsForPattern, routineAsPattern } from '../../utils/breathPatterns';
 import { getGuidedRoutine } from '../../utils/guidedRoutines';
+import { BreakIdeaIcon } from './BreakIdeaIcon';
 import { GuidedBreathing } from './GuidedBreathing';
 import { GuidedRoutinePlayer } from './GuidedRoutinePlayer';
 
@@ -23,7 +25,13 @@ const BreakCoachCard = ({ pomodorosCompleted, isLongBreak }: BreakCoachCardProps
   const [shuffle, setShuffle] = useState(0);
   const idea = getBreakIdea(category, pomodorosCompleted + shuffle, isLongBreak);
   const ideaCategory = getBreakCategoryInfo(idea.category);
-  const routine = getGuidedRoutine(idea.id);
+  const breathVoice = useSettingsStore((state) => state.breathVoice);
+  const guidedRoutine = getGuidedRoutine(idea.id);
+  // Only offer a routine once its recorded voice is bundled.
+  const routine =
+    guidedRoutine && hasBreathClips(breathVoice, clipsForPattern(routineAsPattern(guidedRoutine)))
+      ? guidedRoutine
+      : undefined;
 
   if (isDismissed) return null;
 
@@ -63,7 +71,7 @@ const BreakCoachCard = ({ pomodorosCompleted, isLongBreak }: BreakCoachCardProps
           className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-white/15 text-white"
           title={ideaCategory.label}
         >
-          <BreakCategoryIcon category={idea.category} className="h-5 w-5" />
+          <BreakIdeaIcon idea={idea} className="h-5 w-5" />
         </span>
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
