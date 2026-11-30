@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import { beforeEach, describe, expect, it } from 'vitest';
 
 import { BreakCoach } from '../components/focus/BreakCoach';
@@ -161,6 +161,15 @@ describe('break coach card', () => {
     const first = screen.getByRole('heading', { level: 2 }).textContent;
     fireEvent.click(screen.getByRole('button', { name: /another idea/i }));
     expect(screen.getByRole('heading', { level: 2 }).textContent).not.toBe(first);
+  });
+
+  it('swaps the breathing button for the new category\'s guide when the category changes', () => {
+    useSettingsStore.setState({ breakIdeaCategory: 'breathwork' });
+    render(<BreakCoach />);
+    expect(screen.getByRole('button', { name: /start guided breathing/i })).toBeInTheDocument();
+    act(() => useSettingsStore.setState({ breakIdeaCategory: 'mindfulness' }));
+    expect(screen.queryByRole('button', { name: /start guided breathing|breathe with me/i })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /guide me/i })).toBeInTheDocument();
   });
 
   it('opens guided breathing with a 1-5 minute choice and starts it', async () => {

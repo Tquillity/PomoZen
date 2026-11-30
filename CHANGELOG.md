@@ -48,6 +48,14 @@ needs a section here.
   leave installed apps pointing at an incomplete release. CI runs the Rust
   unit tests.
 
+## [1.8.1] - 2026-11-30
+
+### Fixed
+- The break card no longer offers breathing on ideas that aren't about
+  breathing. After switching category (for example from Breathwork to
+  Mindfulness), the buttons now follow the idea shown: "Guide me" starts its
+  guided routine, and "Start guided breathing" only appears on breathing ideas.
+
 ## [1.8.0] - 2026-11-30
 
 ### Added
