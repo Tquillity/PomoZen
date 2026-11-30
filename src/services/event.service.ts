@@ -8,6 +8,22 @@
 
 import type { TimerMode } from '../types';
 
+/** A session ended without completing (reset, mode switch or skip). */
+export interface SessionStopEvent {
+  mode: TimerMode;
+  at: number;
+  outcome: 'abandoned' | 'skipped';
+}
+
+/** A session ran to its end. `continues` is true when the next session auto-started. */
+export interface SessionCompleteEvent {
+  mode: TimerMode;
+  endedAt: number;
+  /** Mode of the session that follows. */
+  nextMode: TimerMode;
+  continues: boolean;
+}
+
 /**
  * Event type definitions for the application.
  * 
@@ -18,6 +34,14 @@ import type { TimerMode } from '../types';
 export interface PomoEvents {
   'timer:complete': TimerMode;
   'timer:tick': number;
+  /** The timer started or resumed a session (session log). */
+  'session:started': { mode: TimerMode; at: number };
+  /** The running session was paused (session log). */
+  'session:paused': { at: number };
+  /** Emitted once per completed session, after the store is updated (session log). */
+  'session:completed': SessionCompleteEvent;
+  /** A session was stopped before its end (session log). */
+  'session:stopped': SessionStopEvent;
 }
 
 /**

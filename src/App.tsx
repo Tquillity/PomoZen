@@ -13,6 +13,7 @@ import { VisualBell } from './components/common/VisualBell';
 import { ErrorBoundary } from './components/common/ErrorBoundary';
 import { SessionAnnouncer } from './components/common/SessionAnnouncer';
 import { SwitchModeModal } from './components/modals/SwitchModeModal';
+import { ReflectionPrompt } from './components/stats/ReflectionPrompt';
 
 import { useTheme } from './hooks/useTheme';
 import { useTimerEffects } from './hooks/useTimerEffects';
@@ -146,6 +147,7 @@ function App() {
       <VisualBell />
       {UpdateBanner && <Suspense fallback={null}><UpdateBanner /></Suspense>}
       <SessionAnnouncer />
+      <ReflectionPrompt />
       <ZenPlayer />
 
       <main className="flex-1 w-full overflow-y-auto custom-scrollbar z-10">

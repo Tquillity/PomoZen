@@ -2,6 +2,7 @@ import { useState, useRef, useEffect } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import { useTaskStore } from '../store/useTaskStore';
 import clsx from 'clsx';
+import { TaskTagPicker } from './TaskTagPicker';
 import {
   getTaskPlanningSummary,
   getTaskStatusLabel,
@@ -257,6 +258,8 @@ export const TaskBoard = () => {
                 )}
               </div>
             </div>
+
+            <TaskTagPicker task={task} />
 
             <div className="flex items-center justify-between sm:justify-end gap-3 sm:pl-2">
                 <div className="flex flex-col items-end gap-1">

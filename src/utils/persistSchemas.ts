@@ -42,6 +42,7 @@ export const TaskSchema = z.object({
   completed: z.boolean(),
   estPomodoros: z.number().int().min(1).max(1000),
   actPomodoros: z.number().int().min(0).max(10_000_000),
+  tagIds: z.array(z.string().min(1).max(100)).max(50).optional(),
 });
 
 export const TaskStoreSchema = z.object({
@@ -95,10 +96,61 @@ export const SettingsStoreSchema = z.object({
   presets: z.array(PresetSchema).max(500).optional(),
 });
 
+/** Upper bound for stored sessions; see SESSION_MAX_RECORDS in useSessionStore. */
+export const SESSION_SCHEMA_MAX = 100_000;
+
+export const SessionOutcomeSchema = z.enum(['completed', 'abandoned', 'skipped']);
+export const SessionRatingSchema = z.enum(['focused', 'so-so', 'distracted']);
+
+export const SessionRecordSchema = z.object({
+  id: z.string().min(1).max(100),
+  start: z.number().int().min(0),
+  end: z.number().int().min(0),
+  mode: TimerModeSchema,
+  durationSec: z.number().int().min(0).max(7 * 24 * 3600),
+  outcome: SessionOutcomeSchema,
+  taskId: z.string().max(100).optional(),
+  taskTitle: z.string().max(1000).optional(),
+  tagIds: z.array(z.string().min(1).max(100)).max(50).optional(),
+  rating: SessionRatingSchema.optional(),
+  note: z.string().max(2000).optional(),
+  manual: z.boolean().optional(),
+});
+
+/** The session in progress (not yet logged). */
+export const InProgressSessionSchema = z.object({
+  mode: TimerModeSchema,
+  startedAt: z.number().int().min(0),
+  accumulatedMs: z.number().int().min(0),
+  runningSince: z.number().int().min(0).nullable(),
+});
+
+export const SessionStoreSchema = z.object({
+  sessions: z.array(SessionRecordSchema).max(SESSION_SCHEMA_MAX),
+  current: InProgressSessionSchema.nullable().optional(),
+  reflectionPromptEnabled: z.boolean().optional(),
+});
+
+export const TagColorSchema = z.enum(['red', 'orange', 'yellow', 'green', 'teal', 'blue', 'purple', 'pink']);
+
+export const TagSchema = z.object({
+  id: z.string().min(1).max(100),
+  name: z.string().min(1).max(100),
+  color: TagColorSchema,
+});
+
+export const TagStoreSchema = z.object({
+  tags: z.array(TagSchema).max(500),
+});
+
 export const BackupFileSchema = z.object({
   timeStore: TimeStoreSchema,
   taskStore: TaskStoreSchema,
   settingsStore: SettingsStoreSchema.optional(),
+  /** Added in backup version 4. Older backups leave the current session log untouched. */
+  sessionStore: SessionStoreSchema.optional(),
+  /** Added in backup version 4. */
+  tagStore: TagStoreSchema.optional(),
   timestamp: z.number().optional(),
   version: z.number().optional(),
 });
