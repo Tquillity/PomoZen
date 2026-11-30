@@ -62,7 +62,16 @@ export interface BreathPhase {
   seconds: number;
   clip: BreathClip;
   motion: BreathMotion;
+  /** Circle size at the end of the phase (0.5 empty ... 1 full). Defaults by motion. */
+  scale?: number;
 }
+
+export const ORB_EMPTY = 0.5;
+export const ORB_FULL = 1;
+
+/** Target circle size for a phase, or null to hold the current size. */
+export const orbScaleFor = (phase: BreathPhase): number | null =>
+  phase.scale ?? (phase.motion === 'expand' ? ORB_FULL : phase.motion === 'contract' ? ORB_EMPTY : null);
 
 export type BreathPatternId =
   | 'box'
@@ -99,7 +108,10 @@ const IN = (seconds: number) => phase('Breathe in', seconds, 'breathe-in', 'expa
 const HOLD = (seconds: number) => phase('Hold', seconds, 'hold', 'still');
 const OUT = (seconds: number) => phase('Breathe out', seconds, 'breathe-out', 'contract');
 
-const quickPair = [phase('In', 1.5, 'in-quick', 'expand'), phase('Out', 1.5, 'out-quick', 'contract')];
+const quickPair = [
+  { ...phase('In', 1.5, 'in-quick', 'expand'), scale: 0.85 },
+  { ...phase('Out', 1.5, 'out-quick', 'contract'), scale: 0.6 },
+];
 
 export const BREATH_PATTERNS: readonly BreathPattern[] = [
   {
@@ -126,7 +138,12 @@ export const BREATH_PATTERNS: readonly BreathPattern[] = [
     summary: 'The fastest way to calm down. Double inhale, long exhale.',
     intro: 'sigh-intro',
     introSeconds: 9,
-    phases: [IN(3), phase('Top up', 2, 'top-up', 'expand'), phase('Long breath out', 7, 'long-out', 'contract')],
+    // The first inhale fills most of the circle, the top-up fills the rest.
+    phases: [
+      { ...IN(3), scale: 0.85 },
+      phase('Top up', 2.5, 'top-up', 'expand'),
+      phase('Long breath out', 7, 'long-out', 'contract'),
+    ],
     instructions: 'Breathe in through the nose, take a second short breath on top, then breathe out slowly through the mouth.',
   },
   {
@@ -215,6 +232,77 @@ export const getBreathPattern = (id: BreathPatternId): BreathPattern =>
 export const clipsForPattern = (pattern: BreathPattern): BreathClip[] => [
   ...new Set<BreathClip>([pattern.intro, ...pattern.phases.map((p) => p.clip), 'finish']),
 ];
+
+/** Pace multipliers for phase lengths; ratios between phases stay the same. */
+export const BREATH_PACES = [
+  { value: 0.75, label: 'Fastest' },
+  { value: 0.875, label: 'Faster' },
+  { value: 1, label: 'Normal' },
+  { value: 1.25, label: 'Slower' },
+  { value: 1.5, label: 'Slowest' },
+] as const;
+
+export const DEFAULT_BREATH_PACE = 1;
+export const MIN_BREATH_PACE = 0.75;
+export const MAX_BREATH_PACE = 1.5;
+
+export const clampBreathPace = (value: number) =>
+  Number.isFinite(value) ? Math.min(MAX_BREATH_PACE, Math.max(MIN_BREATH_PACE, value)) : DEFAULT_BREATH_PACE;
+
+/** Shortest phase allowed when the clip length is unknown (system voice). */
+export const MIN_PHASE_SECONDS = 1;
+/** Pause a phase must leave after its voice clip before the next cue. */
+export const PHASE_GAP_SECONDS = 0.5;
+
+/**
+ * The pattern at a pace. Each phase is scaled and rounded to a quarter second,
+ * but never made shorter than `minSeconds(clip)` (the clip plus a pause), so
+ * the voice always finishes before the next cue.
+ */
+export const withPace = (
+  pattern: BreathPattern,
+  pace: number,
+  minSeconds: (clip: BreathClip) => number = () => MIN_PHASE_SECONDS
+): BreathPattern => {
+  const factor = clampBreathPace(pace);
+  return {
+    ...pattern,
+    phases: pattern.phases.map((p) => ({
+      ...p,
+      seconds: Math.max(Math.round(p.seconds * factor * 4) / 4, Math.ceil(minSeconds(p.clip) * 4) / 4),
+    })),
+  };
+};
+
+const formatSeconds = (seconds: number) =>
+  `${Number.isInteger(seconds) ? seconds : String(Math.round(seconds * 100) / 100)} s`;
+
+const describePhases = (phases: readonly BreathPhase[]) =>
+  phases.map((p) => `${p.label} ${formatSeconds(p.seconds)}`).join(' · ');
+
+/**
+ * One round as text, e.g. "Breathe in 4 s · Hold 7 s · Breathe out 8 s".
+ * A repeated group at the start is collapsed: "(In 1.5 s · Out 1.5 s) ×10 · ...".
+ */
+export const describeRound = (pattern: BreathPattern) => {
+  const phases = pattern.phases;
+  const same = (a: BreathPhase, b: BreathPhase) => a.label === b.label && a.seconds === b.seconds;
+  for (let size = 1; size <= phases.length / 2; size += 1) {
+    let reps = 1;
+    while (
+      (reps + 1) * size <= phases.length &&
+      phases.slice(reps * size, (reps + 1) * size).every((p, i) => same(p, phases[i]))
+    ) {
+      reps += 1;
+    }
+    if (reps >= 3) {
+      const unit = describePhases(phases.slice(0, size));
+      const rest = describePhases(phases.slice(reps * size));
+      return `${size > 1 ? `(${unit})` : unit} ×${reps}${rest ? ` · ${rest}` : ''}`;
+    }
+  }
+  return describePhases(phases);
+};
 
 export const BREATH_MINUTE_OPTIONS = [1, 2, 3, 4, 5] as const;
 export const DEFAULT_BREATH_MINUTES = 1;

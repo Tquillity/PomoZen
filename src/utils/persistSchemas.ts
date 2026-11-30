@@ -117,6 +117,7 @@ const BreakIdeaSettingsShape = {
   breathVoice: BreathVoiceSchema.optional(),
   breathPattern: BreathPatternSchema.optional(),
   breathBackground: BreathBackgroundSchema.optional(),
+  breathPace: z.partialRecord(BreathPatternSchema, z.number().min(0.75).max(1.5)).optional(),
 };
 const ZenStrategySchema = z.enum(['always', 'break_only']);
 

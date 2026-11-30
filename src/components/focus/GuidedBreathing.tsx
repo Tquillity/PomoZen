@@ -5,11 +5,15 @@ import { useSettingsStore, ZEN_TRACKS } from '../../store/useSettingsStore';
 import type { BreathBackground } from '../../store/useSettingsStore';
 import {
   BREATH_MINUTE_OPTIONS,
+  BREATH_PACES,
   BREATH_PATTERNS,
   BREATH_VOICES,
   buildBreathSchedule,
+  DEFAULT_BREATH_PACE,
+  describeRound,
   formatBreathLength,
   getBreathPattern,
+  withPace,
 } from '../../utils/breathPatterns';
 import type { BreathPatternId, BreathVoice } from '../../utils/breathPatterns';
 
@@ -41,6 +45,8 @@ export const GuidedBreathing = ({ onClose }: GuidedBreathingProps) => {
       breathVoiceEnabled: state.breathVoiceEnabled,
       breathVoice: state.breathVoice,
       breathBackground: state.breathBackground,
+      breathPace: state.breathPace,
+      setBreathPace: state.setBreathPace,
       setBreathPattern: state.setBreathPattern,
       setBreathMinutes: state.setBreathMinutes,
       toggleBreathVoice: state.toggleBreathVoice,
@@ -49,8 +55,10 @@ export const GuidedBreathing = ({ onClose }: GuidedBreathingProps) => {
     }))
   );
   const session = useBreathSession();
+  const pace = s.breathPace[s.breathPattern] ?? DEFAULT_BREATH_PACE;
   const pattern = getBreathPattern(s.breathPattern);
-  const planned = buildBreathSchedule(pattern, s.breathMinutes);
+  const paced = withPace(pattern, pace);
+  const planned = buildBreathSchedule(paced, s.breathMinutes);
   const voiceValue = s.breathVoiceEnabled ? s.breathVoice : 'off';
 
   if (session.status === 'idle') {
@@ -96,6 +104,27 @@ export const GuidedBreathing = ({ onClose }: GuidedBreathingProps) => {
           <p className="mt-1 text-xs text-white/70">
             {planned.rounds} rounds, about {formatBreathLength(planned.totalSeconds)}
           </p>
+        </fieldset>
+
+        <fieldset>
+          <legend className={labelClass}>Pace</legend>
+          <div className="app-segmented flex gap-1" role="radiogroup" aria-label={`Pace for ${pattern.name}`}>
+            {BREATH_PACES.map((option) => (
+              <button
+                key={option.value}
+                type="button"
+                role="radio"
+                aria-checked={pace === option.value}
+                onClick={() => s.setBreathPace(s.breathPattern, option.value)}
+                className={`flex-1 rounded-lg px-1 py-1.5 text-xs font-semibold text-white cursor-pointer ${
+                  pace === option.value ? 'bg-white/30' : 'bg-white/10 hover:bg-white/20'
+                }`}
+              >
+                {option.label}
+              </button>
+            ))}
+          </div>
+          <p className="mt-1 text-xs text-white/70">One round: {describeRound(paced)}</p>
         </fieldset>
 
         <div className="grid gap-3 sm:grid-cols-2">
@@ -188,7 +217,7 @@ export const GuidedBreathing = ({ onClose }: GuidedBreathingProps) => {
         <div
           className="h-28 w-28 rounded-full bg-white/25 ease-in-out motion-reduce:transition-none"
           style={{
-            transform: `scale(${session.orb === 'expand' ? 1 : 0.5})`,
+            transform: `scale(${session.orbScale})`,
             transitionProperty: 'transform',
             transitionDuration: `${phaseSeconds}s`,
           }}
