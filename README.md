@@ -75,6 +75,8 @@ Grab the installer for your system from the [Releases](https://github.com/Tquill
 | Fedora / RHEL | `PomoZen-x.y.z-1.x86_64.rpm` | `sudo dnf install ./PomoZen-x.y.z-1.x86_64.rpm` |
 | Other Linux | `.AppImage` or `.deb` | `chmod +x PomoZen*.AppImage && ./PomoZen*.AppImage` |
 
+See [docs/desktop.md](docs/desktop.md) for SmartScreen, GNOME tray, Wayland shortcut, NVIDIA and AppImage notes.
+
 ### Building locally
 
 Requires [Rust](https://rustup.rs) and the [Tauri system dependencies](https://tauri.app/start/prerequisites/) (on Fedora: `sudo dnf install webkit2gtk4.1-devel openssl-devel curl wget file libappindicator-gtk3-devel librsvg2-devel rpm-build`).
