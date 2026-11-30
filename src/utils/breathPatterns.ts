@@ -64,6 +64,8 @@ export interface BreathPhase {
   motion: BreathMotion;
   /** Circle size at the end of the phase (0.5 empty ... 1 full). Defaults by motion. */
   scale?: number;
+  /** Not changed by the pace (e.g. quick energizing breaths stay quick). */
+  fixed?: boolean;
 }
 
 export const ORB_EMPTY = 0.5;
@@ -109,8 +111,8 @@ const HOLD = (seconds: number) => phase('Hold', seconds, 'hold', 'still');
 const OUT = (seconds: number) => phase('Breathe out', seconds, 'breathe-out', 'contract');
 
 const quickPair = [
-  { ...phase('In', 1.5, 'in-quick', 'expand'), scale: 0.85 },
-  { ...phase('Out', 1.5, 'out-quick', 'contract'), scale: 0.6 },
+  { ...phase('In', 1.5, 'in-quick', 'expand'), scale: 0.85, fixed: true },
+  { ...phase('Out', 1.5, 'out-quick', 'contract'), scale: 0.6, fixed: true },
 ];
 
 export const BREATH_PATTERNS: readonly BreathPattern[] = [
@@ -179,12 +181,10 @@ export const BREATH_PATTERNS: readonly BreathPattern[] = [
       ...quickPair,
       ...quickPair,
       ...quickPair,
-      ...quickPair,
-      ...quickPair,
-      phase('Breathe normally', 12, 'recover', 'still'),
+      phase('Breathe normally', 10, 'recover', 'still'),
     ],
     instructions:
-      'Take ten quick, strong breaths in and out through the nose, then rest for 12 seconds with normal breathing. Stop if you feel dizzy.',
+      'Take eight quick, strong breaths in and out through the nose, then rest for 10 seconds with normal breathing. Stop if you feel dizzy.',
   },
   {
     id: 'nostril',
@@ -246,8 +246,14 @@ export const DEFAULT_BREATH_PACE = 1;
 export const MIN_BREATH_PACE = 0.75;
 export const MAX_BREATH_PACE = 1.5;
 
-export const clampBreathPace = (value: number) =>
-  Number.isFinite(value) ? Math.min(MAX_BREATH_PACE, Math.max(MIN_BREATH_PACE, value)) : DEFAULT_BREATH_PACE;
+/** Nearest offered pace, so a stored value always matches a visible choice. */
+export const clampBreathPace = (value: number): number => {
+  if (!Number.isFinite(value)) return DEFAULT_BREATH_PACE;
+  return BREATH_PACES.reduce<number>(
+    (best, option) => (Math.abs(option.value - value) < Math.abs(best - value) ? option.value : best),
+    DEFAULT_BREATH_PACE
+  );
+};
 
 /** Shortest phase allowed when the clip length is unknown (system voice). */
 export const MIN_PHASE_SECONDS = 1;
@@ -269,7 +275,10 @@ export const withPace = (
     ...pattern,
     phases: pattern.phases.map((p) => ({
       ...p,
-      seconds: Math.max(Math.round(p.seconds * factor * 4) / 4, Math.ceil(minSeconds(p.clip) * 4) / 4),
+      seconds: Math.max(
+        p.fixed ? p.seconds : Math.round(p.seconds * factor * 4) / 4,
+        Math.ceil(minSeconds(p.clip) * 4) / 4
+      ),
     })),
   };
 };

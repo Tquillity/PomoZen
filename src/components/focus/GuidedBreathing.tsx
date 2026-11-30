@@ -1,4 +1,5 @@
 import { useShallow } from 'zustand/react/shallow';
+import { SegmentedRadioGroup } from '../common/SegmentedRadioGroup';
 import { useBreathSession } from '../../hooks/useBreathSession';
 import { ZEN_TRACK_LABELS } from '../../services/sound.service';
 import { useSettingsStore, ZEN_TRACKS } from '../../store/useSettingsStore';
@@ -83,49 +84,29 @@ export const GuidedBreathing = ({ onClose }: GuidedBreathingProps) => {
           <p className="mt-1 text-xs text-white/80">{pattern.summary}</p>
         </div>
 
-        <fieldset>
-          <legend className={labelClass}>Length</legend>
-          <div className="app-segmented flex gap-1" role="radiogroup" aria-label="Length in minutes">
-            {BREATH_MINUTE_OPTIONS.map((minutes) => (
-              <button
-                key={minutes}
-                type="button"
-                role="radio"
-                aria-checked={s.breathMinutes === minutes}
-                onClick={() => s.setBreathMinutes(minutes)}
-                className={`flex-1 rounded-lg px-2 py-1.5 text-sm font-semibold text-white cursor-pointer ${
-                  s.breathMinutes === minutes ? 'bg-white/30' : 'bg-white/10 hover:bg-white/20'
-                }`}
-              >
-                {minutes} min
-              </button>
-            ))}
-          </div>
+        <div>
+          <SegmentedRadioGroup
+            legend="Length"
+            legendClassName={labelClass}
+            options={BREATH_MINUTE_OPTIONS.map((minutes) => ({ value: minutes, label: `${minutes} min` }))}
+            value={s.breathMinutes}
+            onChange={s.setBreathMinutes}
+          />
           <p className="mt-1 text-xs text-white/70">
             {planned.rounds} rounds, about {formatBreathLength(planned.totalSeconds)}
           </p>
-        </fieldset>
+        </div>
 
-        <fieldset>
-          <legend className={labelClass}>Pace</legend>
-          <div className="app-segmented flex gap-1" role="radiogroup" aria-label={`Pace for ${pattern.name}`}>
-            {BREATH_PACES.map((option) => (
-              <button
-                key={option.value}
-                type="button"
-                role="radio"
-                aria-checked={pace === option.value}
-                onClick={() => s.setBreathPace(s.breathPattern, option.value)}
-                className={`flex-1 rounded-lg px-1 py-1.5 text-xs font-semibold text-white cursor-pointer ${
-                  pace === option.value ? 'bg-white/30' : 'bg-white/10 hover:bg-white/20'
-                }`}
-              >
-                {option.label}
-              </button>
-            ))}
-          </div>
+        <div>
+          <SegmentedRadioGroup
+            legend="Pace"
+            legendClassName={labelClass}
+            options={BREATH_PACES}
+            value={pace}
+            onChange={(next) => s.setBreathPace(s.breathPattern, next)}
+          />
           <p className="mt-1 text-xs text-white/70">One round: {describeRound(paced)}</p>
-        </fieldset>
+        </div>
 
         <div className="grid gap-3 sm:grid-cols-2">
           <div>

@@ -112,7 +112,7 @@ describe('breathing pace', () => {
 
   it('describes one round', () => {
     expect(describeRound(getBreathPattern('box'))).toBe('Breathe in 4 s · Hold 4 s · Breathe out 4 s · Hold 4 s');
-    expect(describeRound(getBreathPattern('energize'))).toContain('×10');
+    expect(describeRound(getBreathPattern('energize'))).toContain('×8');
   });
 
   it('gives the circle a target for every moving phase', () => {

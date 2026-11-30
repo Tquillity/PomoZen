@@ -42,6 +42,7 @@ const custom = {
   breathPattern: '478' as const,
   breathBackground: 'forest' as const,
   breathVoiceEnabled: false,
+  breathPace: { box: 1.25, '478': 0.75 },
   zenLayers: [
     { track: 'forest' as const, volume: 0.3 },
     { track: 'brown_noise' as const, volume: 0.7 },
@@ -64,6 +65,7 @@ const defaults = {
   breathPattern: 'box' as const,
   breathBackground: 'pad' as const,
   breathVoiceEnabled: true,
+  breathPace: {},
   zenLayers: [{ track: 'rain' as const, volume: 0.5 }],
   zenTrack: 'rain' as const,
   zenVolume: 0.5,
@@ -84,6 +86,7 @@ const expectCustomSettings = () => {
   expect(s.breathPattern).toBe('478');
   expect(s.breathBackground).toBe('forest');
   expect(s.breathVoiceEnabled).toBe(false);
+  expect(s.breathPace).toEqual({ box: 1.25, '478': 0.75 });
   expect(s.zenLayers).toEqual(custom.zenLayers);
   expect(s.zenTrack).toBe('forest');
 };
