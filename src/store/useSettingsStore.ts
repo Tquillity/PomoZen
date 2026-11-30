@@ -1,7 +1,8 @@
 import { create } from 'zustand';
-import { persist, createJSONStorage } from 'zustand/middleware';
+import { persist } from 'zustand/middleware';
 import type { TimerMode } from '../types';
-import { createSafeStorage } from '../utils/storageWrapper';
+import { SettingsStoreSchema } from '../utils/persistSchemas';
+import { createValidatedJSONStorage, isRecord, validatePersisted } from '../utils/persistence';
 
 export type ZenTrack = 'rain' | 'white_noise' | 'forest';
 
@@ -63,6 +64,71 @@ const DEFAULT_THEME_COLORS = {
 
 const DEFAULT_DURATIONS = { pomodoro: 25, short: 5, long: 15 };
 const DEFAULT_DAILY_GOAL = 8;
+
+export const SETTINGS_STORAGE_KEY = 'pomo-settings-storage';
+
+type PersistedSettingsState = Pick<
+  SettingsState,
+  | 'durations'
+  | 'themeColors'
+  | 'dailyGoalPomodoros'
+  | 'autoStartBreaks'
+  | 'autoStartPomodoros'
+  | 'soundEnabled'
+  | 'zenModeEnabled'
+  | 'zenTrack'
+  | 'zenVolume'
+  | 'zenStrategy'
+  | 'presets'
+  | 'notificationsEnabled'
+>;
+
+/** Shape of settings written by older app versions (all fields optional). */
+type LegacySettingsState = Partial<PersistedSettingsState> & {
+  savedPreset?: Preset['data'];
+  autoStart?: boolean;
+};
+
+/**
+ * Migrate persisted settings from older versions.
+ * The result is validated (and salvaged) by `merge` afterwards.
+ */
+export const migrateSettingsState = (
+  persistedState: unknown,
+  version: number
+): PersistedSettingsState => {
+  const state: LegacySettingsState = isRecord(persistedState)
+    ? (persistedState as LegacySettingsState)
+    : {};
+
+  let migratedState: LegacySettingsState = state;
+
+  if (version === 3) {
+    const { savedPreset, ...rest } = state;
+    migratedState = {
+      ...rest,
+      presets: savedPreset
+        ? [{ id: 'migrated-legacy-preset', name: 'My Saved Preset', data: savedPreset }]
+        : [],
+    };
+  } else if (version < 3) {
+    migratedState = { ...state, presets: [] };
+  }
+
+  if (version < 5) {
+    const { autoStart, ...rest } = migratedState;
+    const legacyAutoStart = autoStart ?? false;
+    migratedState = {
+      ...rest,
+      dailyGoalPomodoros: rest.dailyGoalPomodoros ?? DEFAULT_DAILY_GOAL,
+      autoStartBreaks: rest.autoStartBreaks ?? legacyAutoStart,
+      autoStartPomodoros: rest.autoStartPomodoros ?? legacyAutoStart,
+    };
+  }
+
+  // Missing fields are filled from current defaults by `merge`.
+  return migratedState as PersistedSettingsState;
+};
 
 export const useSettingsStore = create<SettingsState>()(
   persist(
@@ -171,12 +237,12 @@ export const useSettingsStore = create<SettingsState>()(
         }
       }
     }),
-    { 
-      name: 'pomo-settings-storage',
+    {
+      name: SETTINGS_STORAGE_KEY,
       version: 5,
-      storage: createJSONStorage(() => createSafeStorage()),
-      partialize: (state) => ({ 
-        durations: state.durations, 
+      storage: createValidatedJSONStorage<PersistedSettingsState>(),
+      partialize: (state): PersistedSettingsState => ({
+        durations: state.durations,
         themeColors: state.themeColors,
         dailyGoalPomodoros: state.dailyGoalPomodoros,
         autoStartBreaks: state.autoStartBreaks,
@@ -187,47 +253,16 @@ export const useSettingsStore = create<SettingsState>()(
         zenVolume: state.zenVolume,
         zenStrategy: state.zenStrategy,
         presets: state.presets,
-        notificationsEnabled: state.notificationsEnabled 
+        notificationsEnabled: state.notificationsEnabled
       }),
-      migrate: (persistedState: unknown, version) => {
-          // eslint-disable-next-line @typescript-eslint/no-explicit-any
-          const state = persistedState as any;
-
-          let migratedState = state;
-
-          if (version === 3) {
-            const oldPreset = state.savedPreset;
-            const newPresets = [];
-            if (oldPreset) {
-              newPresets.push({
-                id: 'migrated-legacy-preset',
-                name: 'My Saved Preset',
-                data: oldPreset
-              });
-            }
-            migratedState = {
-              ...state,
-              presets: newPresets,
-              savedPreset: undefined
-            };
-          } else if (version < 3) {
-            migratedState = { ...state, presets: [] };
-          }
-
-          if (version < 5) {
-            const legacyAutoStart = migratedState.autoStart ?? false;
-            return {
-              ...migratedState,
-              dailyGoalPomodoros:
-                migratedState.dailyGoalPomodoros ?? DEFAULT_DAILY_GOAL,
-              autoStartBreaks:
-                migratedState.autoStartBreaks ?? legacyAutoStart,
-              autoStartPomodoros:
-                migratedState.autoStartPomodoros ?? legacyAutoStart,
-            };
-          }
-
-          return migratedState;
+      migrate: (persistedState: unknown, version: number): PersistedSettingsState =>
+        migrateSettingsState(persistedState, version),
+      merge: (persistedState, currentState) => {
+        const data = validatePersisted(SETTINGS_STORAGE_KEY, SettingsStoreSchema, persistedState);
+        if (!data) return currentState;
+        const { autoStart: _legacyAutoStart, ...rest } = data;
+        void _legacyAutoStart;
+        return { ...currentState, ...rest };
       }
     }
   )

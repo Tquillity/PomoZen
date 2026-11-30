@@ -1,7 +1,12 @@
 import { create } from 'zustand';
-import { persist, createJSONStorage } from 'zustand/middleware';
+import { persist } from 'zustand/middleware';
 import type { Task } from '../types';
-import { createSafeStorage } from '../utils/storageWrapper';
+import { TaskStoreSchema } from '../utils/persistSchemas';
+import { createValidatedJSONStorage, validatePersisted } from '../utils/persistence';
+
+export const TASKS_STORAGE_KEY = 'pomo-tasks-storage';
+
+type PersistedTaskState = Pick<TaskState, 'tasks' | 'activeTaskId'>;
 
 interface TaskState {
   tasks: Task[];
@@ -53,9 +58,23 @@ export const useTaskStore = create<TaskState>()(
         activeTaskId: state.activeTaskId && state.tasks.find(t => t.id === state.activeTaskId)?.completed ? null : state.activeTaskId
       }))
     }),
-    { 
-      name: 'pomo-tasks-storage',
-      storage: createJSONStorage(() => createSafeStorage())
+    {
+      name: TASKS_STORAGE_KEY,
+      storage: createValidatedJSONStorage<PersistedTaskState>(),
+      partialize: (state): PersistedTaskState => ({
+        tasks: state.tasks,
+        activeTaskId: state.activeTaskId
+      }),
+      merge: (persistedState, currentState) => {
+        const data = validatePersisted(TASKS_STORAGE_KEY, TaskStoreSchema, persistedState);
+        if (!data) return currentState;
+        const tasks = data.tasks ?? currentState.tasks;
+        const activeTaskId =
+          data.activeTaskId && tasks.some((t) => t.id === data.activeTaskId)
+            ? data.activeTaskId
+            : null;
+        return { ...currentState, tasks, activeTaskId };
+      }
     }
   )
 );

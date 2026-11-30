@@ -16,8 +16,11 @@ export const useTimerEffects = () => {
 
       if (notificationsEnabled) {
         if (completedMode === 'pomodoro') {
-          const pomodorosCompleted = useTimeStore.getState().pomodorosCompleted;
-          const nextBreakMode = getScheduledBreakMode(pomodorosCompleted);
+          // The store emits after moving to the next session, so the current
+          // mode is the upcoming break when one follows.
+          const { mode, pomodorosCompleted } = useTimeStore.getState();
+          const nextBreakMode =
+            mode === 'pomodoro' ? getScheduledBreakMode(pomodorosCompleted) : mode;
 
           sendNotification(
             'Break Time!',

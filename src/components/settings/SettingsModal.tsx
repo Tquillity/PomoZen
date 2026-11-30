@@ -2,7 +2,6 @@ import { useState, useRef, useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { useSettingsStore } from '../../store/useSettingsStore';
 import type { ZenTrack } from '../../store/useSettingsStore';
-import { useTimeStore } from '../../store/useTimeStore';
 import { cn } from '../../utils/cn';
 import type { TimerMode } from '../../types';
 import { Modal } from '../common/Modal';
@@ -47,7 +46,6 @@ export const SettingsModal = ({ isOpen, onClose }: SettingsModalProps) => {
     loadFactoryDefaults
   } = useSettingsStore();
 
-  const resetTimer = useTimeStore(state => state.resetTimer);
   const [presetName, setPresetName] = useState('');
   const settingsFileInputRef = useRef<HTMLInputElement>(null);
   const clearCacheButtonRef = useRef<HTMLButtonElement>(null);
@@ -58,7 +56,6 @@ export const SettingsModal = ({ isOpen, onClose }: SettingsModalProps) => {
   const handleDurationChange = (mode: TimerMode, value: number) => {
     const minutes = Math.min(60, Math.max(1, value));
     updateDuration(mode, minutes);
-    resetTimer();
   };
 
   const handleDailyGoalChange = (value: number) => {
