@@ -9,6 +9,7 @@ import { getContrastRatio, getReadableForeground, isReadableWithWhiteText } from
 import type { TimerMode } from '../../types';
 import { Modal } from '../common/Modal';
 import { exportSettingsOnly, importSettingsOnly } from '../../services/storage.service';
+import { DesktopSettings } from './DesktopSettings';
 
 interface SettingsModalProps {
   isOpen: boolean;
@@ -420,6 +421,8 @@ export const SettingsModal = ({ isOpen, onClose }: SettingsModalProps) => {
             </div>
           )}
         </div>
+
+        {import.meta.env.MODE === 'desktop' && <DesktopSettings />}
 
         {/* Presets & Data */}
         <div className="app-modal-section app-subsurface rounded-[24px] p-4 sm:p-5">

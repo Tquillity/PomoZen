@@ -121,6 +121,12 @@ const SettingsFileSchema = z.object({
 });
 
 const downloadJSON = (data: unknown, filename: string) => {
+  // desktop:start — native "Save as" dialog in the Tauri app (dead code on web).
+  if (import.meta.env.MODE === 'desktop' && '__TAURI_INTERNALS__' in window) {
+    void import('./desktopFiles').then((m) => m.saveTextFileDesktop(filename, JSON.stringify(data, null, 2)));
+    return;
+  }
+  // desktop:end
   const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
