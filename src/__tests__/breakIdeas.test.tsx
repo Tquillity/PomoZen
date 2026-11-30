@@ -6,13 +6,16 @@ import { useSettingsStore } from '../store/useSettingsStore';
 import { useTimeStore } from '../store/useTimeStore';
 import { BREAK_CATEGORIES, BREAK_IDEAS, getBreakIdea, getBreakIdeasFor } from '../utils/breakIdeas';
 import {
-  BREATH_CLIP_TEXT,
+  VOICE_CLIP_TEXT,
   BREATH_PATTERNS,
   buildBreathSchedule,
   clampBreathMinutes,
   clipsForPattern,
+  describeRound,
   getBreathPattern,
+  orbScaleFor,
   roundsFor,
+  withPace,
 } from '../utils/breathPatterns';
 import { BreakCategorySchema, BreathPatternSchema, SettingsStoreSchema } from '../utils/persistSchemas';
 
@@ -83,7 +86,42 @@ describe('breathing patterns', () => {
 
   it('has text for every clip a pattern uses', () => {
     BREATH_PATTERNS.forEach((pattern) =>
-      clipsForPattern(pattern).forEach((clip) => expect(BREATH_CLIP_TEXT[clip]).toBeTruthy())
+      clipsForPattern(pattern).forEach((clip) => expect(VOICE_CLIP_TEXT[clip]).toBeTruthy())
+    );
+  });
+});
+
+describe('breathing pace', () => {
+  it('scales every phase and keeps the ratios', () => {
+    const box = getBreathPattern('box');
+    expect(withPace(box, 1.5).phases.map((p) => p.seconds)).toEqual([6, 6, 6, 6]);
+    expect(withPace(box, 0.75).phases.map((p) => p.seconds)).toEqual([3, 3, 3, 3]);
+    expect(withPace(getBreathPattern('478'), 1.25).phases.map((p) => p.seconds)).toEqual([5, 8.75, 10]);
+  });
+
+  it('never makes a phase shorter than its clip needs', () => {
+    const fast = withPace(getBreathPattern('energize'), 0.75, () => 1.4);
+    fast.phases.forEach((p) => expect(p.seconds).toBeGreaterThanOrEqual(1.5));
+  });
+
+  it('clamps out-of-range paces and keeps fewer rounds at a slower pace', () => {
+    const box = getBreathPattern('box');
+    expect(withPace(box, 9).phases[0].seconds).toBe(6);
+    expect(roundsFor(withPace(box, 1.5), 3)).toBeLessThan(roundsFor(box, 3));
+  });
+
+  it('describes one round', () => {
+    expect(describeRound(getBreathPattern('box'))).toBe('Breathe in 4 s · Hold 4 s · Breathe out 4 s · Hold 4 s');
+    expect(describeRound(getBreathPattern('energize'))).toContain('×8');
+  });
+
+  it('gives the circle a target for every moving phase', () => {
+    BREATH_PATTERNS.forEach((pattern) =>
+      pattern.phases.forEach((phase) => {
+        const scale = orbScaleFor(phase);
+        if (phase.motion === 'still') expect(scale).toBeNull();
+        else expect(scale).toBeGreaterThanOrEqual(0.5);
+      })
     );
   });
 });
@@ -151,6 +189,15 @@ describe('settings persistence', () => {
     expect(ok.success).toBe(true);
     expect(SettingsStoreSchema.safeParse({ breathMinutes: 9 }).success).toBe(false);
     expect(SettingsStoreSchema.safeParse({ breakIdeaCategory: 'nope' }).success).toBe(false);
+  });
+
+  it('saves the pace per technique', () => {
+    useSettingsStore.getState().setBreathPace('box', 1.25);
+    useSettingsStore.getState().setBreathPace('478', 0.75);
+    expect(useSettingsStore.getState().breathPace).toMatchObject({ box: 1.25, '478': 0.75 });
+    const stored = JSON.parse(localStorage.getItem('pomo-settings-storage') ?? '{}');
+    expect(stored.state.breathPace).toMatchObject({ box: 1.25, '478': 0.75 });
+    expect(SettingsStoreSchema.safeParse({ breathPace: { box: 3 } }).success).toBe(false);
   });
 
   it('clamps breath minutes in the store', () => {

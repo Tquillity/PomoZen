@@ -3,8 +3,12 @@ import { useSettingsStore } from '../../store/useSettingsStore';
 import { useTimeStore } from '../../store/useTimeStore';
 import { getBreakCategoryInfo, getBreakIdea } from '../../utils/breakIdeas';
 import { BreakCategoryPicker } from './BreakCategoryPicker';
+import { hasBreathClips } from '../../utils/breathClips';
+import { clipsForPattern, routineAsPattern } from '../../utils/breathPatterns';
+import { getGuidedRoutine } from '../../utils/guidedRoutines';
 import { BreakIdeaIcon } from './BreakIdeaIcon';
 import { GuidedBreathing } from './GuidedBreathing';
+import { GuidedRoutinePlayer } from './GuidedRoutinePlayer';
 
 interface BreakCoachCardProps {
   pomodorosCompleted: number;
@@ -17,9 +21,17 @@ const BreakCoachCard = ({ pomodorosCompleted, isLongBreak }: BreakCoachCardProps
   const setBreathPattern = useSettingsStore((state) => state.setBreathPattern);
   const [isDismissed, setIsDismissed] = useState(false);
   const [isBreathing, setIsBreathing] = useState(false);
+  const [isGuiding, setIsGuiding] = useState(false);
   const [shuffle, setShuffle] = useState(0);
   const idea = getBreakIdea(category, pomodorosCompleted + shuffle, isLongBreak);
   const ideaCategory = getBreakCategoryInfo(idea.category);
+  const breathVoice = useSettingsStore((state) => state.breathVoice);
+  const guidedRoutine = getGuidedRoutine(idea.id);
+  // Only offer a routine once its recorded voice is bundled.
+  const routine =
+    guidedRoutine && hasBreathClips(breathVoice, clipsForPattern(routineAsPattern(guidedRoutine)))
+      ? guidedRoutine
+      : undefined;
 
   if (isDismissed) return null;
 
@@ -36,6 +48,8 @@ const BreakCoachCard = ({ pomodorosCompleted, isLongBreak }: BreakCoachCardProps
             onChange={(next) => {
               setCategory(next);
               setShuffle(0);
+              setIsGuiding(false);
+              setIsBreathing(false);
             }}
           />
         </div>
@@ -66,7 +80,7 @@ const BreakCoachCard = ({ pomodorosCompleted, isLongBreak }: BreakCoachCardProps
           </div>
           {category === 'random' && <p className="sr-only">Category: {ideaCategory.label}</p>}
           <p className="app-body-copy mt-1 text-sm">{idea.body}</p>
-          {idea.cues.length > 0 && !isBreathing && (
+          {idea.cues.length > 0 && !isBreathing && !isGuiding && (
             <details className="group mt-2">
               <summary className="cursor-pointer text-xs font-semibold text-white/90 hover:text-white">
                 {idea.category === 'calisthenics' || idea.category === 'mobility' ? 'Form tips' : 'How to'}
@@ -83,8 +97,19 @@ const BreakCoachCard = ({ pomodorosCompleted, isLongBreak }: BreakCoachCardProps
 
       {isBreathing ? (
         <GuidedBreathing onClose={() => setIsBreathing(false)} />
+      ) : isGuiding && routine ? (
+        <GuidedRoutinePlayer routine={routine} onClose={() => setIsGuiding(false)} />
       ) : (
         <div className="mt-3 flex flex-wrap gap-2">
+          {routine && (
+            <button
+              type="button"
+              onClick={() => setIsGuiding(true)}
+              className="rounded-lg bg-white/25 px-3 py-2 text-xs sm:text-sm font-semibold text-white hover:bg-white/35 cursor-pointer"
+            >
+              Guide me
+            </button>
+          )}
           <button
             type="button"
             onClick={() => {
@@ -99,7 +124,10 @@ const BreakCoachCard = ({ pomodorosCompleted, isLongBreak }: BreakCoachCardProps
           </button>
           <button
             type="button"
-            onClick={() => setShuffle((n) => n + 1)}
+            onClick={() => {
+              setShuffle((n) => n + 1);
+              setIsGuiding(false);
+            }}
             className="rounded-lg bg-white/10 px-3 py-2 text-xs sm:text-sm font-semibold text-white hover:bg-white/20 cursor-pointer"
           >
             Another idea

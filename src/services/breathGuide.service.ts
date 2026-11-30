@@ -1,6 +1,14 @@
+import { BREATH_CLIP_DURATIONS } from '../utils/breathClipDurations';
 import { getBreathClipUrl, hasBreathClips } from '../utils/breathClips';
-import { buildBreathSchedule, clipsForPattern } from '../utils/breathPatterns';
-import type { BreathClip, BreathEvent, BreathPattern, BreathSchedule, BreathVoice } from '../utils/breathPatterns';
+import {
+  VOICE_CLIP_TEXT,
+  clipsForPattern,
+  ORB_EMPTY,
+  ORB_FULL,
+  orbScaleFor,
+  planSession,
+} from '../utils/breathPatterns';
+import type { BreathEvent, BreathPattern, BreathSchedule, BreathVoice, VoiceClip } from '../utils/breathPatterns';
 import type { BreathBackground } from '../store/useSettingsStore';
 import { ZEN_TRACK_SOURCES } from './sound.service';
 
@@ -23,10 +31,13 @@ import { ZEN_TRACK_SOURCES } from './sound.service';
 
 export interface BreathSessionOptions {
   pattern: BreathPattern;
+  /** Phase length multiplier (see BREATH_PACES). */
+  pace: number;
   minutes: number;
   voice: BreathVoice | null;
   background: BreathBackground;
-  onEvent: (event: BreathEvent) => void;
+  /** `lateSeconds` is how far past its time the event was delivered (0 when on time). */
+  onEvent: (event: BreathEvent, lateSeconds: number) => void;
   onDone: () => void;
 }
 
@@ -38,11 +49,13 @@ export interface BreathSession {
 
 /** Seconds the outro is given before the session counts as finished. */
 const OUTRO_SECONDS = 5;
-/** Pause after the intro clip before the first cue. */
-const INTRO_GAP_SECONDS = 1.2;
 /** Small lead so the first cue isn't clipped while everything is scheduled. */
 const START_LEAD_SECONDS = 0.15;
 const VOICE_GAIN = 0.95;
+/** Visual cues may fire this much before their time (one animation frame is ~16 ms). */
+const TIMER_TOLERANCE_SECONDS = 0.004;
+/** Wait at most this long for the browser to start audio before going silent. */
+const RESUME_TIMEOUT_MS = 1500;
 const PAD_LEVEL_LOW = 0.05;
 const PAD_LEVEL_HIGH = 0.11;
 const AMBIENT_VOLUME = 0.22;
@@ -69,7 +82,35 @@ const getContext = (): AudioContext | null => {
   }
 };
 
-const loadClip = async (ctx: AudioContext, voice: BreathVoice, clip: BreathClip): Promise<AudioBuffer> => {
+let activeSessions = 0;
+/** Lets the shared context sleep between sessions (after fades finish) so it doesn't hold the audio device. */
+const releaseContext = () => {
+  activeSessions = Math.max(0, activeSessions - 1);
+  setTimeout(() => {
+    if (activeSessions === 0 && sharedContext?.state === 'running') sharedContext.suspend().catch(() => {});
+  }, 600);
+};
+
+/** Seconds between scheduling a sound and hearing it. */
+export const outputLatencySeconds = (ctx: AudioContext) => {
+  const output = Number.isFinite(ctx.outputLatency) ? ctx.outputLatency : 0;
+  const base = Number.isFinite(ctx.baseLatency) ? ctx.baseLatency : 0;
+  // Some browsers report outputLatency as 0; baseLatency is then the best guess.
+  return Math.min(0.5, Math.max(0, output + base));
+};
+
+const waitForRunning = async (ctx: AudioContext) => {
+  if (ctx.state === 'running') return true;
+  try {
+    await Promise.race([ctx.resume(), new Promise((resolve) => setTimeout(resolve, RESUME_TIMEOUT_MS))]);
+  } catch {
+    // Resume refused.
+  }
+  // Re-read: resume() changes the state asynchronously.
+  return (ctx.state as AudioContextState) === 'running';
+};
+
+const loadClip = async (ctx: AudioContext, voice: BreathVoice, clip: VoiceClip): Promise<AudioBuffer> => {
   const src = getBreathClipUrl(voice, clip);
   if (!src) throw new Error(`Missing breath clip ${voice}/${clip}`);
   const cached = bufferCache.get(src);
@@ -82,7 +123,7 @@ const loadClip = async (ctx: AudioContext, voice: BreathVoice, clip: BreathClip)
   return buffer;
 };
 
-const loadClips = async (ctx: AudioContext, voice: BreathVoice, clips: BreathClip[]) => {
+const loadClips = async (ctx: AudioContext, voice: BreathVoice, clips: VoiceClip[]) => {
   const buffers = await Promise.all(clips.map((clip) => loadClip(ctx, voice, clip)));
   return new Map(clips.map((clip, i) => [clip, buffers[i]] as const));
 };
@@ -136,14 +177,16 @@ const schedulePad = (ctx: AudioContext, schedule: BreathSchedule, t0: number) =>
   let level = PAD_LEVEL_LOW;
   let cutoff = 500;
   schedule.events.forEach((event) => {
-    if (event.kind !== 'phase' || !event.phase || event.phase.motion === 'still') return;
+    const target = event.kind === 'phase' && event.phase ? orbScaleFor(event.phase) : null;
+    if (target === null || !event.phase) return;
     const start = t0 + event.at;
     const end = start + event.phase.seconds;
-    const expand = event.phase.motion === 'expand';
+    // Same curve as the circle: 0 when empty, 1 when full.
+    const fullness = (target - ORB_EMPTY) / (ORB_FULL - ORB_EMPTY);
     master.gain.setValueAtTime(level, start);
     filter.frequency.setValueAtTime(cutoff, start);
-    level = expand ? PAD_LEVEL_HIGH : PAD_LEVEL_LOW;
-    cutoff = expand ? 1400 : 500;
+    level = PAD_LEVEL_LOW + (PAD_LEVEL_HIGH - PAD_LEVEL_LOW) * fullness;
+    cutoff = 500 + 900 * fullness;
     master.gain.linearRampToValueAtTime(level, end);
     filter.frequency.linearRampToValueAtTime(cutoff, end);
   });
@@ -191,11 +234,15 @@ export const startBreathSession = (options: BreathSessionOptions): BreathSession
   // the session, so the browser's autoplay policy allows it.
   const needsContext = voice !== null || background === 'pad';
   const ctx = needsContext ? getContext() : null;
+  if (ctx) {
+    activeSessions += 1;
+    cleanups.push(releaseContext);
+  }
   if (ctx && ctx.state === 'suspended') ctx.resume().catch(() => {});
   // Ambient tracks start right away for the same reason.
   cleanups.push(startAmbient(background));
 
-  const prepareVoice = async (): Promise<Map<BreathClip, AudioBuffer> | null> => {
+  const prepareVoice = async (): Promise<Map<VoiceClip, AudioBuffer> | null> => {
     if (!voice) return null;
     if (!ctx) {
       useSystemVoice = hasSpeech();
@@ -207,28 +254,36 @@ export const startBreathSession = (options: BreathSessionOptions): BreathSession
       return null;
     }
     try {
-      return await loadClips(ctx, voice, clips);
+      const buffers = await loadClips(ctx, voice, clips);
+      // Clips are useless if the browser won't start audio: use the system voice.
+      if (!(await waitForRunning(ctx))) {
+        useSystemVoice = hasSpeech();
+        return null;
+      }
+      return buffers;
     } catch {
       useSystemVoice = hasSpeech();
       return null;
     }
   };
 
-  const run = (buffers: Map<BreathClip, AudioBuffer> | null): BreathSchedule => {
-    const introClip = buffers?.get(pattern.intro);
-    const introSeconds = introClip
-      ? Math.max(pattern.introSeconds, introClip.duration + INTRO_GAP_SECONDS)
-      : pattern.introSeconds;
-    const schedule = buildBreathSchedule(pattern, options.minutes, introSeconds);
+  const run = (buffers: Map<VoiceClip, AudioBuffer> | null): BreathSchedule => {
+    // Same plan the setup screen previews: the bundled duration manifest,
+    // falling back to the decoded buffer, keeps every phase longer than its clip.
+    const manifest = voice ? BREATH_CLIP_DURATIONS[voice] : undefined;
+    const schedule = planSession(pattern, options.minutes, options.pace, (clip) =>
+      buffers ? (manifest?.[clip] ?? buffers.get(clip)?.duration) : undefined
+    );
     if (stopped) return schedule;
 
     const t0 = ctx ? ctx.currentTime + START_LEAD_SECONDS : 0;
+    let stopVoice = () => {};
     if (ctx && buffers) {
       const gain = ctx.createGain();
       gain.gain.value = VOICE_GAIN;
       gain.connect(ctx.destination);
       const sources = schedule.events.flatMap((event) => {
-        const buffer = buffers.get(event.clip);
+        const buffer = event.clip ? buffers.get(event.clip) : undefined;
         if (!buffer) return [];
         const source = ctx.createBufferSource();
         source.buffer = buffer;
@@ -236,40 +291,77 @@ export const startBreathSession = (options: BreathSessionOptions): BreathSession
         source.start(t0 + event.at);
         return [source];
       });
-      cleanups.push(() =>
+      stopVoice = () =>
         sources.forEach((source) => {
           try {
             source.stop();
           } catch {
             // Not started yet or already stopped.
           }
-        })
-      );
+        });
+      cleanups.push(stopVoice);
     }
-    if (ctx && background === 'pad') cleanups.push(schedulePad(ctx, schedule, t0));
+    if (ctx && ctx.state === 'running' && background === 'pad') cleanups.push(schedulePad(ctx, schedule, t0));
 
-    const leadMs = ctx ? START_LEAD_SECONDS * 1000 : 0;
-    const startedAt = performance.now() + leadMs;
-    schedule.events.forEach((event) => {
-      timeouts.push(
-        setTimeout(() => {
-          if (stopped) return;
-          options.onEvent(event);
-          if (useSystemVoice) speak(event.text);
-        }, Math.max(0, startedAt + event.at * 1000 - performance.now()))
-      );
-    });
-    timeouts.push(
-      setTimeout(() => {
+    // Visual cues follow the audio clock, shifted by the output latency
+    // (large on Bluetooth headphones), so the circle moves when the voice is
+    // actually heard. Without running audio they follow the system clock.
+    let audioClock = ctx !== null && ctx.state === 'running';
+    const latency = audioClock && ctx ? outputLatencySeconds(ctx) : 0;
+    let startedAt = performance.now() + (audioClock ? START_LEAD_SECONDS * 1000 : 0);
+    const heardSeconds = () =>
+      audioClock && ctx ? ctx.currentTime - t0 - latency : (performance.now() - startedAt) / 1000;
+
+    // If the browser suspends or interrupts audio mid-session (a phone call,
+    // another app taking the output), keep the circle going on the system
+    // clock and let the system voice read the remaining cues.
+    if (ctx && audioClock) {
+      const onStateChange = () => {
+        if (stopped || !audioClock || (ctx.state as AudioContextState) === 'running') return;
+        const heard = heardSeconds();
+        audioClock = false;
+        startedAt = performance.now() - heard * 1000;
+        stopVoice();
+        if (buffers) useSystemVoice = hasSpeech();
+        ctx.resume().catch(() => {});
+      };
+      ctx.addEventListener('statechange', onStateChange);
+      cleanups.push(() => ctx.removeEventListener('statechange', onStateChange));
+    }
+
+    const fireAt = (sessionSeconds: number, fn: (lateSeconds: number) => void) => {
+      const check = () => {
         if (stopped) return;
-        cleanups.splice(0).forEach((cleanup) => cleanup());
-        options.onDone();
-      }, Math.max(0, startedAt + (schedule.totalSeconds + OUTRO_SECONDS) * 1000 - performance.now()))
+        const remaining = sessionSeconds - heardSeconds();
+        // setTimeout can fire early or late; re-check against the clock.
+        if (remaining > TIMER_TOLERANCE_SECONDS) {
+          timeouts.push(setTimeout(check, Math.max(1, remaining * 1000)));
+          return;
+        }
+        fn(Math.max(0, -remaining));
+      };
+      check();
+    };
+
+    schedule.events.forEach((event) =>
+      fireAt(event.at, (late) => {
+        options.onEvent(event, late);
+        if (useSystemVoice && event.clip) speak(VOICE_CLIP_TEXT[event.clip]);
+      })
     );
+    fireAt(schedule.totalSeconds + OUTRO_SECONDS, () => {
+      cleanups.splice(0).forEach((cleanup) => cleanup());
+      options.onDone();
+    });
     return schedule;
   };
 
-  const ready = prepareVoice().then(run);
+  const ready = prepareVoice()
+    .then(async (buffers) => {
+      if (ctx && !buffers && background === 'pad') await waitForRunning(ctx);
+      return buffers;
+    })
+    .then(run);
 
   const stop = () => {
     if (stopped) return;

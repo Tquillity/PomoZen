@@ -15,6 +15,8 @@
 import { z } from 'zod';
 
 import { DEFAULT_FLOW_COLOR } from './focusModes';
+import { GUIDED_ROUTINE_IDS } from './guidedRoutines';
+import type { GuidedRoutineId } from './guidedRoutines';
 
 export const TimerModeSchema = z.enum(['pomodoro', 'short', 'long', 'flow']);
 
@@ -107,6 +109,7 @@ export const BreakCategorySchema = z.enum([
   'chores',
 ]);
 export const BreathPatternSchema = z.enum(['box', '478', 'sigh', 'coherent', 'exhale', 'energize', 'nostril', 'triangle', 'bee']);
+export const GuidedRoutineSchema = z.enum(GUIDED_ROUTINE_IDS as [GuidedRoutineId, ...GuidedRoutineId[]]);
 export const BreathVoiceSchema = z.enum(['female', 'male']);
 export const BreathBackgroundSchema = z.union([z.enum(['none', 'pad']), ZenTrackSchema]);
 
@@ -117,6 +120,8 @@ const BreakIdeaSettingsShape = {
   breathVoice: BreathVoiceSchema.optional(),
   breathPattern: BreathPatternSchema.optional(),
   breathBackground: BreathBackgroundSchema.optional(),
+  breathPace: z.partialRecord(BreathPatternSchema, z.number().min(0.75).max(1.5)).optional(),
+  routinePace: z.partialRecord(GuidedRoutineSchema, z.number().min(0.75).max(1.5)).optional(),
 };
 const ZenStrategySchema = z.enum(['always', 'break_only']);
 

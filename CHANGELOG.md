@@ -8,6 +8,27 @@ workflow copies the section for each version into the GitHub release and into
 the update notes the app shows before it installs an update, so every release
 needs a section here.
 
+## [1.7.0] - 2026-11-30
+
+### Added
+- Every breathing technique now has the recorded voices (Kristen and Brian):
+  4-7-8, physiological sigh, coherent, longer exhale, energizing, alternate
+  nostril, triangle and humming bee, alongside box breathing.
+- Pace for each breathing technique, from Fastest to Slowest. The whole round
+  stretches evenly, the timing of one round is shown, and a step never gets so
+  short that the voice is cut off. Saved per technique.
+
+### Changed
+- The circle now follows the audio clock itself, including the delay of your
+  speakers or Bluetooth headphones, so it moves exactly when you hear the cue.
+- Physiological sigh fills the circle in two steps; energizing breaths stay
+  quick at any pace with a calm rest in between.
+- Length and pace choices work with the arrow keys like standard radio buttons.
+- The setup screen shows exactly the round lengths and total time that will
+  play, and the circle eases more naturally between breaths.
+- If something else takes over the audio mid-session (a call, another app),
+  the circle keeps going and the system voice reads the remaining cues.
+
 ## [1.6.3] - 2026-11-30
 
 ### Changed

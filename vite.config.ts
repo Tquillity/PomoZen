@@ -103,7 +103,7 @@ export default defineConfig(({ mode }) => {
             options: {
               cacheName: 'pomozen-sounds-v2',
               expiration: {
-                maxEntries: 120,
+                maxEntries: 400,
                 maxAgeSeconds: 60 * 60 * 24 * 365
               },
               cacheableResponse: {

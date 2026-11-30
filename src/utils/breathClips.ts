@@ -1,5 +1,6 @@
-import { BREATH_CLIPS } from './breathPatterns';
-import type { BreathClip, BreathVoice } from './breathPatterns';
+import { BREATH_CLIP_DURATIONS } from './breathClipDurations';
+import { VOICE_CLIPS } from './breathPatterns';
+import type { BreathVoice, VoiceClip } from './breathPatterns';
 
 /**
  * Voice clips bundled from `src/assets/breath/<voice>/<clip>.mp3`.
@@ -13,9 +14,9 @@ const files = import.meta.glob<string>('../assets/breath/*/*.mp3', {
   import: 'default',
 });
 
-const isClip = (name: string): name is BreathClip => (BREATH_CLIPS as readonly string[]).includes(name);
+const isClip = (name: string): name is VoiceClip => (VOICE_CLIPS as readonly string[]).includes(name);
 
-const urls: Partial<Record<BreathVoice, Partial<Record<BreathClip, string>>>> = {};
+const urls: Partial<Record<BreathVoice, Partial<Record<VoiceClip, string>>>> = {};
 for (const [path, url] of Object.entries(files)) {
   const match = /\/breath\/(female|male)\/([^/]+)\.mp3$/.exec(path);
   if (!match || !isClip(match[2])) continue;
@@ -23,8 +24,18 @@ for (const [path, url] of Object.entries(files)) {
   (urls[voice] ??= {})[match[2]] = url;
 }
 
-export const getBreathClipUrl = (voice: BreathVoice, clip: BreathClip): string | undefined => urls[voice]?.[clip];
+export const getBreathClipUrl = (voice: BreathVoice, clip: VoiceClip): string | undefined => urls[voice]?.[clip];
 
 /** True when every clip is bundled for this voice. */
-export const hasBreathClips = (voice: BreathVoice, clips: readonly BreathClip[]) =>
+export const hasBreathClips = (voice: BreathVoice, clips: readonly VoiceClip[]) =>
   clips.every((clip) => getBreathClipUrl(voice, clip) !== undefined);
+
+/**
+ * Clip lengths for planning a session with this voice, or a lookup that
+ * returns undefined when the system voice will be used instead.
+ */
+export const clipSecondsFor = (voice: BreathVoice | null, clips: readonly VoiceClip[]) => {
+  const durations = voice ? BREATH_CLIP_DURATIONS[voice] : undefined;
+  const recorded = voice !== null && hasBreathClips(voice, clips) && durations !== undefined;
+  return (clip: VoiceClip): number | undefined => (recorded ? durations[clip] : undefined);
+};

@@ -285,6 +285,17 @@ body {
   }
 }
 
+/* Guided sessions: a ring that empties over a timed step. */
+@keyframes guided-ring {
+  from { stroke-dashoffset: 0; }
+  to { stroke-dashoffset: 427.26; }
+}
+.guided-ring {
+  animation-name: guided-ring;
+  animation-timing-function: linear;
+  animation-fill-mode: forwards;
+}
+
 .plant-part {
   transition: opacity 600ms ease, transform 600ms ease;
   transform-box: fill-box;

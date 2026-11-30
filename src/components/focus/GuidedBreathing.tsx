@@ -1,31 +1,31 @@
 import { useShallow } from 'zustand/react/shallow';
+import { SegmentedRadioGroup } from '../common/SegmentedRadioGroup';
+import { GuidedSessionView } from './GuidedSessionView';
+import { guidedLabelClass, guidedSelectClass } from './guidedStyles';
+import { VoiceFields } from './VoiceFields';
 import { useBreathSession } from '../../hooks/useBreathSession';
-import { ZEN_TRACK_LABELS } from '../../services/sound.service';
-import { useSettingsStore, ZEN_TRACKS } from '../../store/useSettingsStore';
-import type { BreathBackground } from '../../store/useSettingsStore';
+import { useSettingsStore } from '../../store/useSettingsStore';
+import { clipSecondsFor } from '../../utils/breathClips';
 import {
   BREATH_MINUTE_OPTIONS,
+  BREATH_PACES,
   BREATH_PATTERNS,
-  BREATH_VOICES,
-  buildBreathSchedule,
+  clipsForPattern,
+  DEFAULT_BREATH_PACE,
+  describeRound,
   formatBreathLength,
   getBreathPattern,
+  planSession,
 } from '../../utils/breathPatterns';
-import type { BreathPatternId, BreathVoice } from '../../utils/breathPatterns';
+import type { BreathPatternId } from '../../utils/breathPatterns';
 
 interface GuidedBreathingProps {
   onClose: () => void;
 }
 
-const BACKGROUND_OPTIONS: { id: BreathBackground; label: string }[] = [
-  { id: 'pad', label: 'Breath pad (follows you)' },
-  ...ZEN_TRACKS.map((track) => ({ id: track as BreathBackground, label: ZEN_TRACK_LABELS[track] })),
-  { id: 'none', label: 'Silence' },
-];
 
-const selectClass =
-  'w-full rounded-lg border border-[var(--surface-border)] bg-[var(--surface-panel)] px-2.5 py-1.5 text-sm text-white cursor-pointer';
-const labelClass = 'mb-1 block text-xs font-semibold uppercase tracking-wide text-white/75';
+const selectClass = guidedSelectClass;
+const labelClass = guidedLabelClass;
 
 /**
  * Guided breathing with a voice for 1-5 minutes. The orb grows on inhales and
@@ -38,20 +38,18 @@ export const GuidedBreathing = ({ onClose }: GuidedBreathingProps) => {
     useShallow((state) => ({
       breathPattern: state.breathPattern,
       breathMinutes: state.breathMinutes,
-      breathVoiceEnabled: state.breathVoiceEnabled,
-      breathVoice: state.breathVoice,
-      breathBackground: state.breathBackground,
+      breathPace: state.breathPace,
+      voice: state.breathVoiceEnabled ? state.breathVoice : null,
+      setBreathPace: state.setBreathPace,
       setBreathPattern: state.setBreathPattern,
       setBreathMinutes: state.setBreathMinutes,
-      toggleBreathVoice: state.toggleBreathVoice,
-      setBreathVoice: state.setBreathVoice,
-      setBreathBackground: state.setBreathBackground,
     }))
   );
   const session = useBreathSession();
+  const pace = s.breathPace[s.breathPattern] ?? DEFAULT_BREATH_PACE;
   const pattern = getBreathPattern(s.breathPattern);
-  const planned = buildBreathSchedule(pattern, s.breathMinutes);
-  const voiceValue = s.breathVoiceEnabled ? s.breathVoice : 'off';
+  // The same plan the player builds, so the preview matches what plays.
+  const planned = planSession(pattern, s.breathMinutes, pace, clipSecondsFor(s.voice, clipsForPattern(pattern)));
 
   if (session.status === 'idle') {
     return (
@@ -75,76 +73,31 @@ export const GuidedBreathing = ({ onClose }: GuidedBreathingProps) => {
           <p className="mt-1 text-xs text-white/80">{pattern.summary}</p>
         </div>
 
-        <fieldset>
-          <legend className={labelClass}>Length</legend>
-          <div className="app-segmented flex gap-1" role="radiogroup" aria-label="Length in minutes">
-            {BREATH_MINUTE_OPTIONS.map((minutes) => (
-              <button
-                key={minutes}
-                type="button"
-                role="radio"
-                aria-checked={s.breathMinutes === minutes}
-                onClick={() => s.setBreathMinutes(minutes)}
-                className={`flex-1 rounded-lg px-2 py-1.5 text-sm font-semibold text-white cursor-pointer ${
-                  s.breathMinutes === minutes ? 'bg-white/30' : 'bg-white/10 hover:bg-white/20'
-                }`}
-              >
-                {minutes} min
-              </button>
-            ))}
-          </div>
+        <div>
+          <SegmentedRadioGroup
+            legend="Length"
+            legendClassName={labelClass}
+            options={BREATH_MINUTE_OPTIONS.map((minutes) => ({ value: minutes, label: `${minutes} min` }))}
+            value={s.breathMinutes}
+            onChange={s.setBreathMinutes}
+          />
           <p className="mt-1 text-xs text-white/70">
             {planned.rounds} rounds, about {formatBreathLength(planned.totalSeconds)}
           </p>
-        </fieldset>
-
-        <div className="grid gap-3 sm:grid-cols-2">
-          <div>
-            <label htmlFor="breath-voice" className={labelClass}>
-              Voice
-            </label>
-            <select
-              id="breath-voice"
-              value={voiceValue}
-              onChange={(e) => {
-                const next = e.target.value;
-                if (next === 'off') {
-                  if (s.breathVoiceEnabled) s.toggleBreathVoice();
-                  return;
-                }
-                if (!s.breathVoiceEnabled) s.toggleBreathVoice();
-                s.setBreathVoice(next as BreathVoice);
-              }}
-              className={selectClass}
-            >
-              {BREATH_VOICES.map((v) => (
-                <option key={v.id} value={v.id} className="bg-[var(--surface-menu)]">
-                  {v.label}
-                </option>
-              ))}
-              <option value="off" className="bg-[var(--surface-menu)]">
-                No voice
-              </option>
-            </select>
-          </div>
-          <div>
-            <label htmlFor="breath-background" className={labelClass}>
-              Background
-            </label>
-            <select
-              id="breath-background"
-              value={s.breathBackground}
-              onChange={(e) => s.setBreathBackground(e.target.value as BreathBackground)}
-              className={selectClass}
-            >
-              {BACKGROUND_OPTIONS.map((o) => (
-                <option key={o.id} value={o.id} className="bg-[var(--surface-menu)]">
-                  {o.label}
-                </option>
-              ))}
-            </select>
-          </div>
         </div>
+
+        <div>
+          <SegmentedRadioGroup
+            legend="Pace"
+            legendClassName={labelClass}
+            options={BREATH_PACES}
+            value={pace}
+            onChange={(next) => s.setBreathPace(s.breathPattern, next)}
+          />
+          <p className="mt-1 text-xs text-white/70">One round: {describeRound(planned.paced)}</p>
+        </div>
+
+        <VoiceFields />
 
         <div className="flex gap-2">
           <button
@@ -166,74 +119,13 @@ export const GuidedBreathing = ({ onClose }: GuidedBreathingProps) => {
     );
   }
 
-  const phaseSeconds = session.event?.phase?.seconds ?? 1;
-  const cue =
-    session.status === 'preparing'
-      ? 'Getting ready…'
-      : session.event?.kind === 'phase'
-        ? session.event.text
-        : session.event?.kind === 'outro' || session.status === 'done'
-          ? 'Well done'
-          : 'Settle in';
-  const rounds = session.schedule?.rounds ?? planned.rounds;
-
   return (
-    <div className="mt-3 flex flex-col items-center gap-3 rounded-2xl bg-black/20 p-4">
-      <p className="sr-only">
-        {pattern.name} for about {formatBreathLength(planned.totalSeconds)}. {pattern.instructions}
-      </p>
-
-      <div className="relative flex h-36 w-36 items-center justify-center" aria-hidden="true">
-        <div className="absolute inset-0 rounded-full border-2 border-white/25" />
-        <div
-          className="h-28 w-28 rounded-full bg-white/25 ease-in-out motion-reduce:transition-none"
-          style={{
-            transform: `scale(${session.orb === 'expand' ? 1 : 0.5})`,
-            transitionProperty: 'transform',
-            transitionDuration: `${phaseSeconds}s`,
-          }}
-        />
-        <span className="absolute px-2 text-center text-sm font-semibold text-white">{cue}</span>
-      </div>
-
-      {session.event?.round && session.status === 'running' && (
-        <p className="text-xs text-white/75" aria-hidden="true">
-          Round {session.event.round} of {rounds}
-        </p>
-      )}
-
-      <p role="status" className="min-h-5 text-sm text-white/90">
-        {session.status === 'done' ? 'Nicely done. Enjoy the rest of your break.' : ''}
-      </p>
-
-      <div className="flex gap-2">
-        {session.status === 'done' ? (
-          <>
-            <button
-              type="button"
-              onClick={session.start}
-              className="rounded-lg bg-white/15 px-3 py-1.5 text-xs font-semibold text-white hover:bg-white/25 cursor-pointer"
-            >
-              Again
-            </button>
-            <button
-              type="button"
-              onClick={onClose}
-              className="rounded-lg bg-white/15 px-3 py-1.5 text-xs font-semibold text-white hover:bg-white/25 cursor-pointer"
-            >
-              Close
-            </button>
-          </>
-        ) : (
-          <button
-            type="button"
-            onClick={session.stop}
-            className="rounded-lg bg-white/15 px-3 py-1.5 text-xs font-semibold text-white hover:bg-white/25 cursor-pointer"
-          >
-            Stop breathing exercise
-          </button>
-        )}
-      </div>
-    </div>
+    <GuidedSessionView
+      session={session}
+      description={`${pattern.name} for about ${formatBreathLength(planned.totalSeconds)}. ${pattern.instructions}`}
+      showRounds
+      stopLabel="Stop breathing exercise"
+      onClose={onClose}
+    />
   );
 };
