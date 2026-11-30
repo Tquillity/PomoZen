@@ -223,6 +223,14 @@ export interface GuidedRoutine {
   steps: readonly GuidedStep[];
   /** What the pace control changes, shown next to it. */
   paceHint: string;
+  /**
+   * What the pace control means: `tempo` (faster or slower movement),
+   * `length` (shorter or longer steps) or `none` (the intro promises an
+   * exact time, so there is no pace control).
+   */
+  paceKind: 'tempo' | 'length' | 'none';
+  /** A silent, timed "Get into position" step after the intro, for routines that start on the floor or in a stance. */
+  setupSeconds?: number;
 }
 
 const NUMBERS: readonly GuidedClip[] = [
@@ -242,28 +250,44 @@ const step = (
  * Counted reps: the number is spoken as the rep starts. The circle shrinks on
  * the lowering half and grows on the lifting half, so it shows the tempo.
  */
-const reps = (count: number, secondsPerRep: number, firstMotion: 'contract' | 'expand' = 'contract'): GuidedStep[] =>
-  Array.from({ length: count }, (_, i) => [
-    step(`Rep ${i + 1} of ${count}`, secondsPerRep / 2, NUMBERS[i], firstMotion),
-    step(`Rep ${i + 1} of ${count}`, secondsPerRep / 2, null, firstMotion === 'contract' ? 'expand' : 'contract'),
+const reps = (
+  count: number,
+  secondsPerRep: number,
+  firstMotion: 'contract' | 'expand' = 'contract',
+  /** A silent pause between the halves ("squeeze at the top"). */
+  pauseSeconds = 0
+): GuidedStep[] => {
+  const half = (secondsPerRep - pauseSeconds) / 2;
+  const label = (i: number) => `Rep ${i + 1} of ${count}`;
+  return Array.from({ length: count }, (_, i) => [
+    step(label(i), half, NUMBERS[i], firstMotion),
+    ...(pauseSeconds > 0 ? [step(label(i), pauseSeconds, null, 'still')] : []),
+    step(label(i), half, null, firstMotion === 'contract' ? 'expand' : 'contract'),
   ]).flat();
+};
 
-/** A timed hold with "Halfway" and "Five more seconds". */
-const hold = (label: string, seconds: number, clip: GuidedClip | null = 'go'): GuidedStep =>
+/**
+ * A timed hold with "Halfway" and "Five more seconds". `fixed` keeps the
+ * length at every pace, for holds whose length the intro says out loud.
+ */
+const hold = (label: string, seconds: number, clip: GuidedClip | null = 'go', fixed = false): GuidedStep =>
   step(label, seconds, clip, 'still', {
     timer: true,
+    fixed,
     cues: seconds >= 20 ? [{ at: 0.5, clip: 'halfway' }, { at: -5, clip: 'five-left' }] : [],
   });
 
-const restStep = (seconds: number, next: GuidedClip | null = null): GuidedStep[] =>
+/** A rest. Before reps that start by lowering, the circle fills during the rest so the first rep can shrink it. */
+const restStep = (seconds: number, next: GuidedClip | null = null, motion: BreathMotion = 'contract'): GuidedStep[] =>
   next
-    ? [step('Rest', seconds, 'rest', 'contract', { timer: true, cues: [{ at: -2.5, clip: next }] })]
-    : [step('Rest', seconds, 'rest', 'contract', { timer: true })];
+    ? [step('Rest', seconds, 'rest', motion, { timer: true, cues: [{ at: -2.5, clip: next }] })]
+    : [step('Rest', seconds, 'rest', motion, { timer: true })];
 
 /** Hold one side, switch, hold the other side. */
 const sides = (seconds: number, first: GuidedClip = 'right-side', second: GuidedClip = 'left-side'): GuidedStep[] => [
   hold(GUIDED_CLIP_TEXT[first].replace('.', ''), seconds, first),
-  step('Switch sides', 3, 'switch-sides', 'still', { fixed: true }),
+  // Time to change stance (a half kneel, the other heel) before the next hold.
+  step('Switch sides', 5, 'switch-sides', 'still', { fixed: true, timer: true }),
   hold(GUIDED_CLIP_TEXT[second].replace('.', ''), seconds, second),
 ];
 
@@ -278,8 +302,9 @@ export const GUIDED_ROUTINES: readonly GuidedRoutine[] = [
     intro: 'squats-intro',
     introSeconds: 12,
     outro: 'great-work',
-    steps: [...reps(12, 3), ...restStep(30, 'last-set'), ...reps(12, 3)],
+    steps: [...reps(12, 3), ...restStep(30, 'last-set', 'expand'), ...reps(12, 3)],
     paceHint: 'Seconds per squat and rest length',
+    paceKind: 'tempo',
   },
   {
     id: 'pushups',
@@ -287,8 +312,10 @@ export const GUIDED_ROUTINES: readonly GuidedRoutine[] = [
     intro: 'pushups-intro',
     introSeconds: 12,
     outro: 'great-work',
-    steps: [...reps(10, 3), ...restStep(30, 'last-set'), ...reps(10, 3)],
+    steps: [...reps(10, 3), ...restStep(30, 'last-set', 'expand'), ...reps(10, 3)],
     paceHint: 'Seconds per push-up and rest length',
+    paceKind: 'tempo',
+    setupSeconds: 6,
   },
   {
     id: 'situps',
@@ -298,6 +325,8 @@ export const GUIDED_ROUTINES: readonly GuidedRoutine[] = [
     outro: 'great-work',
     steps: [...reps(12, 3, 'expand'), ...restStep(30, 'last-set'), ...reps(12, 3, 'expand')],
     paceHint: 'Seconds per sit-up and rest length',
+    paceKind: 'tempo',
+    setupSeconds: 6,
   },
   {
     id: 'plank',
@@ -305,8 +334,10 @@ export const GUIDED_ROUTINES: readonly GuidedRoutine[] = [
     intro: 'plank-intro',
     introSeconds: 12,
     outro: 'great-work',
-    steps: [hold('Hold', 30), ...restStep(20, 'last-set'), hold('Hold', 30)],
-    paceHint: 'Length of each hold and rest',
+    steps: [hold('Hold', 30, 'go', true), ...restStep(20, 'last-set'), hold('Hold', 30, 'go', true)],
+    paceHint: 'Length of the rest (the holds stay 30 seconds)',
+    paceKind: 'length',
+    setupSeconds: 6,
   },
   {
     id: 'lunges',
@@ -315,12 +346,13 @@ export const GUIDED_ROUTINES: readonly GuidedRoutine[] = [
     introSeconds: 12,
     outro: 'great-work',
     steps: [
-      step('Right leg', 2, 'right-side', 'still', { fixed: true }),
+      step('Right leg', 2, 'right-side', 'expand', { fixed: true }),
       ...reps(8, 3.5),
-      step('Switch sides', 3, 'switch-sides', 'still', { fixed: true }),
+      step('Switch sides', 4, 'switch-sides', 'expand', { fixed: true, timer: true }),
       ...reps(8, 3.5),
     ],
     paceHint: 'Seconds per lunge',
+    paceKind: 'tempo',
   },
   {
     id: 'glute-bridge',
@@ -328,8 +360,10 @@ export const GUIDED_ROUTINES: readonly GuidedRoutine[] = [
     intro: 'bridges-intro',
     introSeconds: 12,
     outro: 'great-work',
-    steps: [...reps(15, 3, 'expand'), ...restStep(25, 'last-set'), ...reps(15, 3, 'expand')],
+    steps: [...reps(15, 3, 'expand', 1), ...restStep(25, 'last-set'), ...reps(15, 3, 'expand', 1)],
     paceHint: 'Seconds per bridge and rest length',
+    paceKind: 'tempo',
+    setupSeconds: 6,
   },
   {
     id: 'calf-raises',
@@ -337,8 +371,9 @@ export const GUIDED_ROUTINES: readonly GuidedRoutine[] = [
     intro: 'calves-intro',
     introSeconds: 10,
     outro: 'great-work',
-    steps: [...reps(20, 2.5, 'expand'), ...restStep(20, 'last-set'), ...reps(20, 2.5, 'expand')],
+    steps: [...reps(20, 2.5, 'expand', 0.5), ...restStep(20, 'last-set'), ...reps(20, 2.5, 'expand', 0.5)],
     paceHint: 'Seconds per raise and rest length',
+    paceKind: 'tempo',
   },
   {
     id: 'wall-sit',
@@ -346,8 +381,10 @@ export const GUIDED_ROUTINES: readonly GuidedRoutine[] = [
     intro: 'wallsit-intro',
     introSeconds: 12,
     outro: 'great-work',
-    steps: [hold('Hold', 30), ...restStep(25, 'last-set'), hold('Hold', 30)],
-    paceHint: 'Length of each hold and rest',
+    steps: [hold('Hold', 30, 'go', true), ...restStep(25, 'last-set'), hold('Hold', 30, 'go', true)],
+    paceHint: 'Length of the rest (the holds stay 30 seconds)',
+    paceKind: 'length',
+    setupSeconds: 6,
   },
   {
     id: 'chair-dips',
@@ -355,8 +392,10 @@ export const GUIDED_ROUTINES: readonly GuidedRoutine[] = [
     intro: 'dips-intro',
     introSeconds: 12,
     outro: 'great-work',
-    steps: [...reps(10, 3), ...restStep(30, 'last-set'), ...reps(10, 3)],
+    steps: [...reps(10, 3), ...restStep(30, 'last-set', 'expand'), ...reps(10, 3)],
     paceHint: 'Seconds per dip and rest length',
+    paceKind: 'tempo',
+    setupSeconds: 6,
   },
   {
     id: 'jumping-jacks',
@@ -365,13 +404,14 @@ export const GUIDED_ROUTINES: readonly GuidedRoutine[] = [
     introSeconds: 10,
     outro: 'great-work',
     steps: [
-      hold('Jump', 30),
+      hold('Jump', 30, 'go', true),
       ...restStep(15, 'next-set'),
-      hold('Jump', 30),
+      hold('Jump', 30, 'go', true),
       ...restStep(15, 'last-set'),
-      hold('Jump', 30),
+      hold('Jump', 30, 'go', true),
     ],
-    paceHint: 'Length of each round and rest',
+    paceHint: 'Length of the rests (the rounds stay 30 seconds)',
+    paceKind: 'length',
   },
   {
     id: 'circuit',
@@ -380,15 +420,17 @@ export const GUIDED_ROUTINES: readonly GuidedRoutine[] = [
     introSeconds: 10,
     outro: 'great-work',
     steps: [1, 2, 3].flatMap((round) => [
-      step('Squats', 2, 'cue-squats', 'still', { fixed: true }),
+      step('Squats', 2, 'cue-squats', 'expand', { fixed: true }),
       ...reps(10, 3),
-      step('Push-ups', 2, 'cue-pushups', 'still', { fixed: true }),
+      // Time to get down into push-up position.
+      step('Push-ups', 4, 'cue-pushups', 'expand', { fixed: true, timer: true }),
       ...reps(8, 3),
-      step('Plank', 2, 'cue-plank', 'still', { fixed: true }),
-      hold('Plank', 20),
+      step('Plank', 3, 'cue-plank', 'still', { fixed: true, timer: true }),
+      hold('Plank', 20, 'go', true),
       ...(round < 3 ? restStep(30, round === 2 ? 'last-set' : 'next-set') : []),
     ]),
-    paceHint: 'Seconds per rep, hold and rest length',
+    paceHint: 'Seconds per rep and rest length (the plank stays 20 seconds)',
+    paceKind: 'tempo',
   },
 
   // Desk stretches
@@ -400,6 +442,7 @@ export const GUIDED_ROUTINES: readonly GuidedRoutine[] = [
     outro: 'stretch-finish',
     steps: sides(30),
     paceHint: 'Length of each hold',
+    paceKind: 'length',
   },
   {
     id: 'chin-tucks',
@@ -412,6 +455,7 @@ export const GUIDED_ROUTINES: readonly GuidedRoutine[] = [
       step('Release', 2, null, 'expand'),
     ]).flat(),
     paceHint: 'Length of each tuck',
+    paceKind: 'length',
   },
   {
     id: 'shoulder-rolls',
@@ -428,6 +472,7 @@ export const GUIDED_ROUTINES: readonly GuidedRoutine[] = [
       step('Arms down', 6, 'arms-down', 'contract'),
     ],
     paceHint: 'Length of each part',
+    paceKind: 'length',
   },
   {
     id: 'chest-opener',
@@ -437,6 +482,8 @@ export const GUIDED_ROUTINES: readonly GuidedRoutine[] = [
     outro: 'stretch-finish',
     steps: [hold('Hold', 30), step('Release', 10, 'release', 'contract', { timer: true }), hold('Hold', 30)],
     paceHint: 'Length of each hold',
+    paceKind: 'length',
+    setupSeconds: 6,
   },
   {
     id: 'seated-twist',
@@ -446,6 +493,7 @@ export const GUIDED_ROUTINES: readonly GuidedRoutine[] = [
     outro: 'stretch-finish',
     steps: sides(30),
     paceHint: 'Length of each hold',
+    paceKind: 'length',
   },
   {
     id: 'hip-flexor',
@@ -455,6 +503,8 @@ export const GUIDED_ROUTINES: readonly GuidedRoutine[] = [
     outro: 'stretch-finish',
     steps: sides(45),
     paceHint: 'Length of each hold',
+    paceKind: 'length',
+    setupSeconds: 6,
   },
   {
     id: 'wrist-care',
@@ -471,6 +521,7 @@ export const GUIDED_ROUTINES: readonly GuidedRoutine[] = [
       step('Wrist circles', 12, 'wrist-circles', 'still', { timer: true, cues: [{ at: 0.5, clip: 'other-way' }] }),
     ],
     paceHint: 'Length of each stretch',
+    paceKind: 'length',
   },
   {
     id: 'hamstring',
@@ -480,6 +531,8 @@ export const GUIDED_ROUTINES: readonly GuidedRoutine[] = [
     outro: 'stretch-finish',
     steps: sides(30),
     paceHint: 'Length of each hold',
+    paceKind: 'length',
+    setupSeconds: 6,
   },
   {
     id: 'cat-cow',
@@ -489,10 +542,12 @@ export const GUIDED_ROUTINES: readonly GuidedRoutine[] = [
     outro: 'stretch-finish',
     steps: Array.from({ length: 10 }, (_, i) =>
       i < 2
-        ? [step('Cow', 4, 'cow', 'expand'), step('Cat', 4, 'cat', 'contract')]
-        : [step('Cow', 4, NUMBERS[i], 'expand'), step('Cat', 4, null, 'contract')]
+        ? [step('Cow', 5, 'cow', 'expand'), step('Cat', 5, 'cat', 'contract')]
+        : [step('Cow', 5, NUMBERS[i], 'expand'), step('Cat', 5, null, 'contract')]
     ).flat(),
     paceHint: 'Length of each breath',
+    paceKind: 'tempo',
+    setupSeconds: 6,
   },
 
   // Eye care
@@ -502,8 +557,9 @@ export const GUIDED_ROUTINES: readonly GuidedRoutine[] = [
     intro: '202020-intro',
     introSeconds: 10,
     outro: 'eyes-finish',
-    steps: [step('Look far away', 20, 'go', 'still', { timer: true, cues: [{ at: -5, clip: 'five-left' }] })],
-    paceHint: 'How long you look away',
+    steps: [step('Look far away', 20, 'go', 'still', { timer: true, fixed: true, cues: [{ at: -5, clip: 'five-left' }] })],
+    paceHint: 'Twenty seconds, as the rule says',
+    paceKind: 'none',
   },
   {
     id: 'palming',
@@ -513,6 +569,7 @@ export const GUIDED_ROUTINES: readonly GuidedRoutine[] = [
     outro: 'open-eyes',
     steps: [step('Rest in the dark', 60, 'close-eyes', 'still', { timer: true, cues: [{ at: 0.5, clip: 'halfway' }] })],
     paceHint: 'How long you rest',
+    paceKind: 'length',
   },
   {
     id: 'blink-reset',
@@ -526,6 +583,7 @@ export const GUIDED_ROUTINES: readonly GuidedRoutine[] = [
       step('Open', 3, 'open-eyes', 'expand', { fixed: true }),
     ],
     paceHint: 'Seconds per blink and rest length',
+    paceKind: 'tempo',
   },
   {
     id: 'focus-shift',
@@ -535,6 +593,7 @@ export const GUIDED_ROUTINES: readonly GuidedRoutine[] = [
     outro: 'eyes-finish',
     steps: Array.from({ length: 10 }, () => [step('Near', 4, 'near', 'contract'), step('Far', 4, 'far', 'expand')]).flat(),
     paceHint: 'How long you hold each focus',
+    paceKind: 'tempo',
   },
   {
     id: 'eye-circles',
@@ -544,10 +603,11 @@ export const GUIDED_ROUTINES: readonly GuidedRoutine[] = [
     outro: 'eyes-finish',
     steps: [
       ...Array.from({ length: 5 }, (_, round) => [
-        step('Up', 1.5, round === 0 ? 'up' : null, 'expand'),
-        step('Right', 1.5, round === 0 ? 'right' : null, 'still'),
-        step('Down', 1.5, round === 0 ? 'down' : null, 'contract'),
-        step('Left', 1.5, round === 0 ? 'left' : null, 'still'),
+        // The first circle is spoken, so it goes a little slower at every pace.
+        step('Up', round === 0 ? 2 : 1.5, round === 0 ? 'up' : null, 'expand', { fixed: round === 0 }),
+        step('Right', round === 0 ? 2 : 1.5, round === 0 ? 'right' : null, 'still', { fixed: round === 0 }),
+        step('Down', round === 0 ? 2 : 1.5, round === 0 ? 'down' : null, 'contract', { fixed: round === 0 }),
+        step('Left', round === 0 ? 2 : 1.5, round === 0 ? 'left' : null, 'still', { fixed: round === 0 }),
       ]).flat(),
       step('Other way', 2.5, 'other-way', 'still', { fixed: true }),
       ...Array.from({ length: 5 }, () => [
@@ -558,6 +618,7 @@ export const GUIDED_ROUTINES: readonly GuidedRoutine[] = [
       ]).flat(),
     ],
     paceHint: 'Speed of each circle',
+    paceKind: 'tempo',
   },
 
   // Mindfulness
@@ -575,6 +636,7 @@ export const GUIDED_ROUTINES: readonly GuidedRoutine[] = [
       prompt('1 thing you can taste', 12, 'taste-1'),
     ],
     paceHint: 'Time for each sense',
+    paceKind: 'length',
   },
   {
     id: 'body-scan',
@@ -591,6 +653,7 @@ export const GUIDED_ROUTINES: readonly GuidedRoutine[] = [
       prompt('Hips, legs and feet', 25, 'scan-legs'),
     ],
     paceHint: 'Time for each part of the body',
+    paceKind: 'length',
   },
   {
     id: 'mindful-minute',
@@ -598,8 +661,11 @@ export const GUIDED_ROUTINES: readonly GuidedRoutine[] = [
     intro: 'minute-intro',
     introSeconds: 10,
     outro: 'mind-finish',
-    steps: [step('Count your breaths', 60, null, 'still', { timer: true, cues: [{ at: 0.5, clip: 'minute-mid' }] })],
-    paceHint: 'Length of the quiet minute',
+    steps: [
+      step('Count your breaths', 60, null, 'still', { timer: true, fixed: true, cues: [{ at: 0.5, clip: 'minute-mid' }] }),
+    ],
+    paceHint: 'Exactly one minute',
+    paceKind: 'none',
   },
   {
     id: 'loving-kindness',
@@ -614,6 +680,7 @@ export const GUIDED_ROUTINES: readonly GuidedRoutine[] = [
       prompt('Everyone', 30, 'kind-all'),
     ],
     paceHint: 'Time for each wish',
+    paceKind: 'length',
   },
   {
     id: 'mindful-sip',
@@ -628,6 +695,7 @@ export const GUIDED_ROUTINES: readonly GuidedRoutine[] = [
       prompt('Keep sipping', 60, 'tea-again'),
     ],
     paceHint: 'Time for each step',
+    paceKind: 'length',
   },
   {
     id: 'gratitude',
@@ -637,6 +705,7 @@ export const GUIDED_ROUTINES: readonly GuidedRoutine[] = [
     outro: 'mind-finish',
     steps: [prompt('First good thing', 35, 'good-1'), prompt('Second', 30, 'good-2'), prompt('Third', 30, 'good-3')],
     paceHint: 'Time for each good thing',
+    paceKind: 'length',
   },
 ];
 
