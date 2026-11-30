@@ -1,6 +1,6 @@
 [package]
 name = "pomozen"
-version = "1.1.0"
+version = "1.2.0"
 description = "PomoZen - privacy-first Pomodoro timer with ambient soundscapes"
 authors = ["Tquillity"]
 license = "MIT"
@@ -20,6 +20,11 @@ tauri = { version = "2", features = [] }
 tauri-plugin-notification = "2"
 tauri-plugin-single-instance = "2"
 tauri-plugin-window-state = "2"
+serde_json = "1"
+
+[target.'cfg(not(any(target_os = "android", target_os = "ios")))'.dependencies]
+tauri-plugin-updater = "2"
+tauri-plugin-process = "2"
 
 [profile.release]
 codegen-units = 1

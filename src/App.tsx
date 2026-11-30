@@ -30,6 +30,9 @@ import type { TimerMode } from './types';
 
 const SettingsModal = lazy(() => import('./components/settings/SettingsModal').then(module => ({ default: module.SettingsModal })));
 const StatsModal = lazy(() => import('./components/stats/StatsModal').then(module => ({ default: module.StatsModal })));
+const UpdateBanner = import.meta.env.MODE === 'desktop'
+  ? lazy(() => import('./components/desktop/UpdateBanner').then(module => ({ default: module.UpdateBanner })))
+  : null;
 const ColorPsychologyModal = lazy(() => import('./components/modals/ColorPsychologyModal').then(module => ({ default: module.ColorPsychologyModal })));
 
 function App() {
@@ -133,6 +136,7 @@ function App() {
     <div className="h-screen w-full flex flex-col items-center transition-colors duration-500 relative overflow-hidden bg-(--theme-bg)">
 
       <VisualBell />
+      {UpdateBanner && <Suspense fallback={null}><UpdateBanner /></Suspense>}
       <ZenPlayer />
 
       <main className="flex-1 w-full overflow-y-auto custom-scrollbar z-10">

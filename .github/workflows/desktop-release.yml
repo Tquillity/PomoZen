@@ -1,11 +1,15 @@
 name: Desktop Release
 
-# Builds the PomoZen desktop app for Windows and Linux.
+# Builds the PomoZen desktop app for Windows and Linux and publishes a GitHub
+# Release with installers plus the signed `latest.json` the in-app updater reads.
 #
-# - Push a tag like `v1.2.0` to build both platforms and attach the installers
-#   to a draft GitHub Release (review it, then click "Publish").
-# - Or run it manually from the Actions tab to just get the installers as
-#   workflow artifacts.
+# - Run it from the Actions tab ("Run workflow"): it releases the version in
+#   package.json as tag `v<version>`. Bump the version first.
+# - Or push a tag like `v1.3.0` that matches package.json.
+#
+# Requires the repository secret TAURI_SIGNING_PRIVATE_KEY (and
+# TAURI_SIGNING_PRIVATE_KEY_PASSWORD if the key has one). The matching public
+# key lives in src-tauri/tauri.conf.json under plugins.updater.pubkey.
 
 on:
   push:
@@ -17,12 +21,90 @@ permissions:
   contents: write
 
 concurrency:
-  group: desktop-release-${{ github.ref }}
-  cancel-in-progress: true
+  group: desktop-release
+  cancel-in-progress: false
 
 jobs:
+  verify:
+    name: Lint and test
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Enable Corepack
+        run: corepack enable
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'pnpm'
+
+      - name: Install Dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Lint
+        run: pnpm run lint
+
+      - name: Test
+        run: pnpm run test -- --run
+
+      - name: Read version
+        id: version
+        run: echo "version=$(node -p "require('./package.json').version")" >> "$GITHUB_OUTPUT"
+
+      - name: Check tag matches package.json
+        if: startsWith(github.ref, 'refs/tags/')
+        run: |
+          if [ "${GITHUB_REF_NAME}" != "v${{ steps.version.outputs.version }}" ]; then
+            echo "Tag ${GITHUB_REF_NAME} does not match package.json version ${{ steps.version.outputs.version }}"
+            exit 1
+          fi
+
+      - name: Check signing key is configured
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+        run: |
+          if [ -z "$TAURI_SIGNING_PRIVATE_KEY" ]; then
+            echo "::error::Add the TAURI_SIGNING_PRIVATE_KEY repository secret before releasing."
+            exit 1
+          fi
+          if grep -q REPLACE_WITH_UPDATER_PUBLIC_KEY src-tauri/tauri.conf.json; then
+            echo "::error::Set plugins.updater.pubkey in src-tauri/tauri.conf.json."
+            exit 1
+          fi
+
+  create-release:
+    name: Create release
+    needs: verify
+    runs-on: ubuntu-latest
+    outputs:
+      release_id: ${{ steps.create.outputs.release_id }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Create or reuse the GitHub Release
+        id: create
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: v${{ needs.verify.outputs.version }}
+        run: |
+          if ! gh release view "$TAG" >/dev/null 2>&1; then
+            gh release create "$TAG" \
+              --target "$GITHUB_SHA" \
+              --title "PomoZen $TAG" \
+              --notes "Desktop installers for PomoZen.
+
+          - **Windows:** \`PomoZen_${TAG#v}_x64-setup.exe\` (recommended) or the \`.msi\`. Installed apps update themselves.
+          - **Fedora / RHEL:** \`sudo dnf install ./PomoZen-${TAG#v}-1.x86_64.rpm\`
+          - **Other Linux:** the \`.AppImage\` (make it executable and run it; it updates itself) or the \`.deb\`."
+          fi
+          echo "release_id=$(gh release view "$TAG" --json databaseId --jq .databaseId)" >> "$GITHUB_OUTPUT"
+
   build:
     name: Build (${{ matrix.name }})
+    needs: [verify, create-release]
     strategy:
       fail-fast: false
       matrix:
@@ -43,15 +125,16 @@ jobs:
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
-          sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf rpm
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev patchelf rpm
+
+      - name: Enable Corepack
+        run: corepack enable
 
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
           node-version: '22'
-
-      - name: Enable Corepack
-        run: corepack enable
+          cache: 'pnpm'
 
       - name: Install Rust
         uses: dtolnay/rust-toolchain@stable
@@ -64,25 +147,19 @@ jobs:
       - name: Install Dependencies
         run: pnpm install --frozen-lockfile
 
-      - name: Build desktop app
+      - name: Build and upload to the release
         uses: tauri-apps/tauri-action@v0
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         with:
           args: --bundles ${{ matrix.bundles }}
-          # Only create a release when a version tag was pushed.
-          tagName: ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || '' }}
-          releaseName: 'PomoZen ${{ github.ref_name }}'
-          releaseBody: |
-            Desktop installers for PomoZen.
+          releaseId: ${{ needs.create-release.outputs.release_id }}
+          includeUpdaterJson: true
+          updaterJsonPreferNsis: true
 
-            - **Windows:** `PomoZen_x.y.z_x64-setup.exe` (recommended) or the `.msi`.
-            - **Fedora / RHEL:** `sudo dnf install ./PomoZen-x.y.z-1.x86_64.rpm`
-            - **Other Linux:** the `.AppImage` (make it executable and run it) or the `.deb`.
-          releaseDraft: true
-          prerelease: false
-
-      - name: Upload installers
+      - name: Upload installers as workflow artifacts
         uses: actions/upload-artifact@v4
         with:
           name: PomoZen-${{ matrix.name }}
