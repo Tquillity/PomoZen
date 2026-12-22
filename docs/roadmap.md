@@ -1,6 +1,6 @@
 # PomoZen desktop: improvement roadmap
 
-> Snapshot from 30 November 2026, before desktop work began. Many items have shipped since; see
+> Snapshot from 30 November 2026, written for the first desktop version. Many items have shipped since; see
 > [CHANGELOG.md](../CHANGELOG.md) for what is done. The text below is unchanged.
 
 Nov 30, 2026 · @Mikael
