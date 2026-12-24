@@ -90,6 +90,9 @@ describe('guided routine on the break card', () => {
   it('persists routine pace and rejects bad values', () => {
     expect(SettingsStoreSchema.safeParse({ routinePace: { squats: 1.5, palming: 0.75 } }).success).toBe(true);
     expect(SettingsStoreSchema.safeParse({ routinePace: { squats: 4 } }).success).toBe(false);
-    expect(SettingsStoreSchema.safeParse({ routinePace: { nope: 1 } }).success).toBe(false);
+    // An unknown routine id (e.g. from a newer version) is dropped, not fatal.
+    const unknown = SettingsStoreSchema.safeParse({ routinePace: { nope: 1, squats: 1.25 } });
+    expect(unknown.success).toBe(true);
+    expect(unknown.data?.routinePace).toEqual({ squats: 1.25 });
   });
 });

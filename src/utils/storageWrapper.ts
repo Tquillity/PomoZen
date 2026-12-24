@@ -55,6 +55,15 @@ class MemoryStorage implements Storage {
 }
 
 let storageFallbackWarningShown = false;
+let storageFallbackActive = false;
+export const STORAGE_FALLBACK_MESSAGE = 'Persistence disabled. Data will not be saved between sessions.';
+
+/**
+ * True when localStorage was unusable and data lives in memory only. The
+ * fallback event fires while the stores are created, before the UI listens,
+ * so the UI also checks this on mount.
+ */
+export const isStorageFallback = () => storageFallbackActive;
 
 class SafeStorage implements Storage {
   private storage: Storage;
@@ -67,10 +76,11 @@ class SafeStorage implements Storage {
       this.storage.removeItem(probeKey);
     } catch {
       this.storage = new MemoryStorage();
+      storageFallbackActive = true;
       if (!storageFallbackWarningShown && typeof window !== 'undefined') {
         storageFallbackWarningShown = true;
         window.dispatchEvent(new CustomEvent('storage-fallback', { 
-          detail: { message: 'Persistence disabled. Data will not be saved between sessions.' }
+          detail: { message: STORAGE_FALLBACK_MESSAGE }
         }));
       }
     }

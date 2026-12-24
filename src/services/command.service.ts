@@ -8,6 +8,7 @@
 import { useTimeStore } from '../store/useTimeStore';
 import { useSettingsStore } from '../store/useSettingsStore';
 import { useUIStore } from '../store/useUIStore';
+import { useLayoutStore } from '../store/useLayoutStore';
 import { getDuration } from '../utils/timerDefaults';
 import type { TimerMode } from '../types';
 import { needsGiveUpConfirmation, requestReset, requestSkip, requestSwitch } from './focusActions';
@@ -194,6 +195,13 @@ export const buildCommands = (
       keywords: ['help', 'keys', 'hotkeys'],
       shortcut: '?',
       run: () => useUIStore.getState().openCheatSheet(),
+    },
+    {
+      // Reachable even if a moved block (with its own reset button) is off-screen.
+      id: 'reset-layout',
+      label: 'Reset layout',
+      keywords: ['blocks', 'move', 'position', 'restore'],
+      run: () => useLayoutStore.getState().resetLayout(),
     },
   ];
 };

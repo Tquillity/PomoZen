@@ -87,7 +87,11 @@ let activeSessions = 0;
 const releaseContext = () => {
   activeSessions = Math.max(0, activeSessions - 1);
   setTimeout(() => {
-    if (activeSessions === 0 && sharedContext?.state === 'running') sharedContext.suspend().catch(() => {});
+    if (activeSessions !== 0) return;
+    if (sharedContext?.state === 'running') sharedContext.suspend().catch(() => {});
+    // Decoded PCM is large (several MB per routine); the mp3s stay in the
+    // service-worker cache, so re-decoding next session is cheap.
+    bufferCache.clear();
   }, 600);
 };
 
@@ -115,7 +119,7 @@ const loadClip = async (ctx: AudioContext, voice: BreathVoice, clip: VoiceClip):
   if (!src) throw new Error(`Missing breath clip ${voice}/${clip}`);
   const cached = bufferCache.get(src);
   if (cached) return cached;
-  // Local static asset (precached by the service worker), not a network API.
+  // Local static asset (runtime-cached by the service worker after first use), not a network API.
   const response = await fetch(src);
   if (!response.ok) throw new Error(`Missing breath clip ${src}`);
   const buffer = await ctx.decodeAudioData(await response.arrayBuffer());

@@ -48,7 +48,10 @@ const ReflectionCard = ({ sessionId }: { sessionId: string }) => {
       role="region"
       aria-label="Session reflection"
       onMouseEnter={() => setIsEngaged(true)}
-      onMouseLeave={() => setIsEngaged(false)}
+      onMouseLeave={() => {
+        // Keep the card while the user is typing a note in it.
+        if (!containerRef.current?.contains(document.activeElement)) setIsEngaged(false);
+      }}
       onFocus={() => setIsEngaged(true)}
       onBlur={handleBlur}
       onKeyDown={(e) => {

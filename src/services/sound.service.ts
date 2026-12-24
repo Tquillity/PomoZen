@@ -1,3 +1,4 @@
+import { useSettingsStore } from '../store/useSettingsStore';
 import type { ZenTrack } from '../store/useSettingsStore';
 
 const CLICK_SRC = '/sounds/click.mp3';
@@ -46,16 +47,49 @@ let alarmPrimed = false;
  * buffered (and cached by the service worker for offline use) before the
  * first session ends.
  */
+/**
+ * Media elements fetch with a Range header and get a 206 back, which the
+ * service worker will not store. A plain fetch of the same URL puts the full
+ * file in the sound cache so the sound also plays offline. Only runs when a
+ * service worker controls the page (web/PWA, not the desktop app or tests).
+ */
+export const warmAudioCache = (src: string) => {
+  if (typeof navigator === 'undefined' || !navigator.serviceWorker?.controller) return;
+  if (typeof fetch !== 'function') return;
+  fetch(src).catch(() => {});
+};
+
 const primeAlarm = () => {
   if (alarmPrimed) return;
   alarmPrimed = true;
   alarmAudio.preload = 'auto';
   alarmAudio.load();
+  // iOS only lets an element play later if it was first played inside a user
+  // gesture. playClick runs in one, so start and stop the alarm silently here.
+  alarmAudio.muted = true;
+  const played = alarmAudio.play();
+  if (played && typeof played.then === 'function') {
+    played
+      .then(() => {
+        alarmAudio.pause();
+        alarmAudio.currentTime = 0;
+      })
+      .catch(() => {})
+      .finally(() => {
+        alarmAudio.muted = false;
+      });
+  } else {
+    alarmAudio.muted = false;
+  }
+  [CLICK_SRC, ALARM_SRC, TICK_SRC].forEach(warmAudioCache);
 };
 
 export const playClick = () => {
-  clickAudio.currentTime = 0;
-  clickAudio.play().catch(() => {});
+  // "Sound Effects" off silences clicks too, not just the alarm.
+  if (useSettingsStore.getState().soundEnabled) {
+    clickAudio.currentTime = 0;
+    clickAudio.play().catch(() => {});
+  }
   primeAlarm();
 };
 

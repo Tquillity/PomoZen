@@ -34,6 +34,11 @@ const AUTO_RECOVERY_COOLDOWN_MS = 10_000;
 
 /** Overflow stops counting after 2 hours and finishes as if Finish was pressed. */
 export const OVERFLOW_CAP_MS = 2 * 60 * 60 * 1000;
+/**
+ * A Flow session left running (overnight, laptop asleep) stops on its own
+ * after this long and logs at most this much, instead of e.g. 16 hours.
+ */
+export const FLOW_CAP_MS = 4 * 60 * 60 * 1000;
 
 /** Upper bound for sessions completed in one catch-up pass. */
 const MAX_CATCH_UP_SESSIONS = 100;
@@ -200,7 +205,8 @@ interface TimeState {
   /** Finish an overflowing pomodoro and move on to its break. */
   finishOverflow: () => void;
   /** Stop a Flow session, record it and propose a break. */
-  stopFlow: () => void;
+  /** Stop Flow and log it. `at` (default now) is used when the cap ended it earlier. */
+  stopFlow: (at?: number) => void;
   /** Start the break proposed by `stopFlow`. */
   startProposedBreak: () => Promise<void>;
   dismissFlowBreak: () => void;
@@ -443,9 +449,10 @@ export const useTimeStore = create<TimeState>()(
         const state = get();
         if (state.overflowStartedAt !== null) return 0;
         if (state.mode === 'flow') {
-          return state.isRunning && state.flowStartedAt !== null
+          const seconds = state.isRunning && state.flowStartedAt !== null
             ? secondsSince(state.flowStartedAt, now)
             : state.countUpSeconds;
+          return Math.min(seconds, FLOW_CAP_MS / 1000);
         }
         if (state.mode !== 'pomodoro') return 0;
         const remaining =
@@ -529,8 +536,8 @@ export const useTimeStore = create<TimeState>()(
           }
         },
 
-        stopFlow: () => {
-          const now = Date.now();
+        stopFlow: (at) => {
+          const now = typeof at === 'number' ? at : Date.now();
           const state = get();
           if (state.mode !== 'flow') return;
           const focusedSeconds = focusedSecondsInProgress(now);
@@ -718,6 +725,10 @@ export const useTimeStore = create<TimeState>()(
               get().finishOverflow();
               return;
             }
+            if (state.mode === 'flow' && state.flowStartedAt !== null && Date.now() - state.flowStartedAt >= FLOW_CAP_MS) {
+              get().stopFlow(state.flowStartedAt + FLOW_CAP_MS);
+              return;
+            }
             const countUpSeconds = secondsSince(countUpAnchor, Date.now());
             if (countUpSeconds !== state.countUpSeconds) set({ countUpSeconds });
             return;
@@ -753,6 +764,10 @@ export const useTimeStore = create<TimeState>()(
           if (countUpAnchor !== null) {
             if (overflowStartedAt !== null && now - overflowStartedAt >= OVERFLOW_CAP_MS) {
               get().finishOverflow();
+              return;
+            }
+            if (get().mode === 'flow' && flowStartedAt !== null && now - flowStartedAt >= FLOW_CAP_MS) {
+              get().stopFlow(flowStartedAt + FLOW_CAP_MS);
               return;
             }
             const synced = secondsSince(countUpAnchor, now);

@@ -427,7 +427,7 @@ export const StatsModal = ({ isOpen, onClose }: StatsModalProps) => {
               range === '7d' ? "w-full" : "min-w-fit"
             )}>
               {graphData.length === 0 && (
-                <div className="w-full h-full flex items-center justify-center text-white/30 text-sm">
+                <div className="w-full h-full flex items-center justify-center text-white/70 text-sm">
                   No activity recorded yet.
                 </div>
               )}
@@ -437,6 +437,7 @@ export const StatsModal = ({ isOpen, onClose }: StatsModalProps) => {
                   "h-full flex flex-col justify-end group relative",
                   range === '7d' ? "flex-1" : "min-w-[20px] shrink-0"
                 )}
+                  role="img"
                   aria-label={`${d.fullDate}: focus ${d.work} ${metric === 'minutes' ? 'minutes' : 'sessions'}, rest ${d.rest} ${metric === 'minutes' ? 'minutes' : 'sessions'}`}
                   title={`${d.fullDate} — Focus: ${d.work} ${metric === 'minutes' ? 'm' : 'x'}, Rest: ${d.rest} ${metric === 'minutes' ? 'm' : 'x'}`}
                 >

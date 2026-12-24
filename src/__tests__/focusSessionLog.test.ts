@@ -18,6 +18,7 @@ const load = async () => {
   return {
     useTimeStore: time.useTimeStore,
     OVERFLOW_CAP_MS: time.OVERFLOW_CAP_MS,
+    FLOW_CAP_MS: time.FLOW_CAP_MS,
     useSettingsStore: settings.useSettingsStore,
     useSessionStore: sessions.useSessionStore,
     events: events.events,
@@ -98,6 +99,22 @@ describe('focus features in the session log', () => {
       endedAt: endAt + OVERFLOW_CAP_MS,
     });
     expect(useSessionStore.getState().sessions[0]).toMatchObject({ durationSec: 1500 + 7200, end: endAt + OVERFLOW_CAP_MS });
+  });
+
+  it('stops a Flow session left running at the 4 hour cap and logs only 4 hours', async () => {
+    const { useTimeStore, useSessionStore, FLOW_CAP_MS } = await load();
+    useTimeStore.getState().setMode('flow');
+    await useTimeStore.getState().startTimer();
+
+    vi.setSystemTime(T0 + 16 * 60 * 60_000); // forgotten overnight
+    await useTimeStore.getState().syncWithWallClock();
+
+    const state = useTimeStore.getState();
+    expect(state.isRunning).toBe(false);
+    expect(state.flowStartedAt).toBeNull();
+    const sessions = useSessionStore.getState().sessions;
+    expect(sessions).toHaveLength(1);
+    expect(sessions[0]).toMatchObject({ mode: 'flow', durationSec: FLOW_CAP_MS / 1000, end: T0 + FLOW_CAP_MS });
   });
 
   it('records an abandoned focus session once (session log + timer:abandoned)', async () => {

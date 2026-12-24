@@ -292,7 +292,7 @@ export const importBackupText = async (text: string): Promise<boolean> => {
         intentionPromptEnabled: imported.intentionPromptEnabled ?? currentSettings.intentionPromptEnabled,
         backupReminderEnabled: imported.backupReminderEnabled ?? currentSettings.backupReminderEnabled,
         zenStrategy: data.settingsStore.zenStrategy ?? currentSettings.zenStrategy,
-        presets: data.settingsStore.presets ?? [],
+        presets: data.settingsStore.presets ?? currentSettings.presets,
         dailyGoalPomodoros:
           data.settingsStore.dailyGoalPomodoros ?? currentSettings.dailyGoalPomodoros,
         autoStartBreaks:
@@ -319,7 +319,14 @@ export const importBackupText = async (text: string): Promise<boolean> => {
       timeLeft: data.timeStore.timeLeft ?? fallbackDuration,
       isRunning: false,
       history: data.timeStore.history ?? {},
-      sessionEndAt: null
+      sessionEndAt: null,
+      // Drop any Flow/overtime run in progress so its elapsed time doesn't
+      // carry over onto the imported data.
+      countUpSeconds: 0,
+      flowStartedAt: null,
+      overflowStartedAt: null,
+      breakReturnsToFlow: false,
+      flowBreakProposal: null,
     });
     
     if (data.tagStore) {

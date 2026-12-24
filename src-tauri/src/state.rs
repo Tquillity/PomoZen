@@ -99,5 +99,7 @@ pub fn save_settings(app: &AppHandle, settings: &DesktopSettings) -> Result<(), 
         fs::create_dir_all(dir).map_err(|e| e.to_string())?;
     }
     let raw = serde_json::to_string_pretty(settings).map_err(|e| e.to_string())?;
-    fs::write(path, raw).map_err(|e| e.to_string())
+    // Atomic, so a crash mid-write can't leave a truncated file that silently
+    // resets every desktop setting on the next start.
+    crate::datastore::atomic_write(&path, raw.as_bytes()).map_err(|e| e.to_string())
 }

@@ -110,6 +110,19 @@ export const BreakCategorySchema = z.enum([
 ]);
 export const BreathPatternSchema = z.enum(['box', '478', 'sigh', 'coherent', 'exhale', 'energize', 'nostril', 'triangle', 'bee']);
 export const GuidedRoutineSchema = z.enum(GUIDED_ROUTINE_IDS as [GuidedRoutineId, ...GuidedRoutineId[]]);
+
+/**
+ * Drops keys that are not in `keys` before validating a per-pattern map, so a
+ * backup from a newer (or older) version with one unknown technique id is not
+ * rejected as a whole.
+ */
+/** Longest session the log accepts (one week). Records are clamped to it when written. */
+export const MAX_SESSION_DURATION_SEC = 7 * 24 * 3600;
+
+const onlyKnownKeys = (keys: readonly string[]) => (value: unknown) =>
+  value && typeof value === 'object' && !Array.isArray(value)
+    ? Object.fromEntries(Object.entries(value).filter(([key]) => keys.includes(key)))
+    : value;
 export const BreathVoiceSchema = z.enum(['female', 'male']);
 export const BreathBackgroundSchema = z.union([z.enum(['none', 'pad']), ZenTrackSchema]);
 
@@ -120,8 +133,14 @@ const BreakIdeaSettingsShape = {
   breathVoice: BreathVoiceSchema.optional(),
   breathPattern: BreathPatternSchema.optional(),
   breathBackground: BreathBackgroundSchema.optional(),
-  breathPace: z.partialRecord(BreathPatternSchema, z.number().min(0.75).max(1.5)).optional(),
-  routinePace: z.partialRecord(GuidedRoutineSchema, z.number().min(0.75).max(1.5)).optional(),
+  breathPace: z.preprocess(
+    onlyKnownKeys(BreathPatternSchema.options),
+    z.partialRecord(BreathPatternSchema, z.number().min(0.75).max(1.5)),
+  ).optional(),
+  routinePace: z.preprocess(
+    onlyKnownKeys(GuidedRoutineSchema.options),
+    z.partialRecord(GuidedRoutineSchema, z.number().min(0.75).max(1.5)),
+  ).optional(),
 };
 const ZenStrategySchema = z.enum(['always', 'break_only']);
 
@@ -177,7 +196,7 @@ export const SessionRecordSchema = z.object({
   start: z.number().int().min(0),
   end: z.number().int().min(0),
   mode: TimerModeSchema,
-  durationSec: z.number().int().min(0).max(7 * 24 * 3600),
+  durationSec: z.number().int().min(0).max(MAX_SESSION_DURATION_SEC),
   outcome: SessionOutcomeSchema,
   taskId: z.string().max(100).optional(),
   taskTitle: z.string().max(1000).optional(),

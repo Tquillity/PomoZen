@@ -77,9 +77,15 @@ export const useTaskStore = create<TaskState>()(
         activeTaskId: state.activeTaskId === id ? null : state.activeTaskId
       })),
 
-      toggleTask: (id) => set((state) => ({
-        tasks: state.tasks.map((t) => t.id === id ? { ...t, completed: !t.completed } : t)
-      })),
+      toggleTask: (id) => set((state) => {
+        const target = state.tasks.find((t) => t.id === id);
+        const completing = target ? !target.completed : false;
+        return {
+          tasks: state.tasks.map((t) => t.id === id ? { ...t, completed: !t.completed } : t),
+          // A finished task stops collecting pomodoros.
+          activeTaskId: completing && state.activeTaskId === id ? null : state.activeTaskId,
+        };
+      }),
 
       setActiveTask: (id) => set({ activeTaskId: id }),
       

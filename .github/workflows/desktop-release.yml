@@ -121,7 +121,11 @@ jobs:
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release edit "$TAG" --notes-file "$RUNNER_TEMP/release-body.md"
           else
+            # Created as a draft: installed apps read releases/latest, so the
+            # release only goes public (publish job) once every installer and
+            # latest.json are uploaded.
             gh release create "$TAG" \
+              --draft \
               --target "$GITHUB_SHA" \
               --title "PomoZen $TAG" \
               --notes-file "$RUNNER_TEMP/release-body.md"
@@ -299,9 +303,24 @@ jobs:
           gh release upload "$TAG" latest.json --clobber
           echo "Updated the notes in latest.json."
 
+  # Runs only when every platform built and latest.json is complete. If a
+  # build fails, the release stays a draft and installed apps keep seeing the
+  # previous version; re-run the failed jobs to finish it.
+  publish:
+    name: Publish release
+    needs: [verify, build, updater-notes]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Make the release public
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+          TAG: v${{ needs.verify.outputs.version }}
+        run: gh release edit "$TAG" --draft=false --latest
+
   copr:
     name: Publish to Fedora COPR
-    needs: [verify, build]
+    needs: [verify, build, publish]
     runs-on: ubuntu-latest
     container: fedora:latest
     env:

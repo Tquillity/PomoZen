@@ -20,9 +20,11 @@ const desktopHtml = (): Plugin => ({
   transformIndexHtml(html) {
     return html
       .replace(/[ \t]*<!-- web-only:start -->[\s\S]*?<!-- web-only:end -->\n?/g, '')
-      // The Tauri dev server is plain http://localhost; don't let the CSP
-      // rewrite local requests to https.
-      .replace(/\s*upgrade-insecure-requests;/, '')
+      // The web CSP meta tag would apply on top of the CSP Tauri injects from
+      // tauri.conf.json, and it lacks ipc:, so IPC falls back to the slower
+      // postMessage path with console errors. tauri.conf.json's CSP is the
+      // stricter, desktop-specific one: keep only that.
+      .replace(/[ \t]*<meta\s+http-equiv="Content-Security-Policy"[\s\S]*?>\n?/i, '')
       // Search-engine / social-sharing metadata is meaningless in a desktop
       // window: drop description, robots, Open Graph, Twitter cards,
       // canonical link, apple-touch-icon and the JSON-LD block.
@@ -102,6 +104,8 @@ export default defineConfig(({ mode }) => {
             handler: 'CacheFirst',
             options: {
               cacheName: 'pomozen-sounds-v2',
+              // <audio> asks for byte ranges; serve them from the cached full file.
+              rangeRequests: true,
               expiration: {
                 maxEntries: 400,
                 maxAgeSeconds: 60 * 60 * 24 * 365

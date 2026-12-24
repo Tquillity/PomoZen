@@ -23,7 +23,7 @@ import type { SessionOutcome, SessionRating, SessionRecord, TimerMode } from '..
 import { isFocusMode } from '../types';
 import { events } from '../services/event.service';
 import type { SessionCompleteEvent, SessionStopEvent } from '../services/event.service';
-import { SessionStoreSchema } from '../utils/persistSchemas';
+import { MAX_SESSION_DURATION_SEC, SessionStoreSchema } from '../utils/persistSchemas';
 import { createValidatedJSONStorage, isRecord, validatePersisted } from '../utils/persistence';
 import { getDuration } from '../utils/timerDefaults';
 import { useTaskStore } from './useTaskStore';
@@ -114,6 +114,9 @@ export const compactSessions = (sessions: SessionRecord[], now: number = Date.no
   return kept.length > SESSION_MAX_RECORDS ? kept.slice(kept.length - SESSION_MAX_RECORDS) : kept;
 };
 
+/** Keeps a record inside the schema, or a backup with it could not be re-imported. */
+const clampDuration = (sec: number) => Math.min(Math.max(0, sec), MAX_SESSION_DURATION_SEC);
+
 const elapsedMs = (current: InProgressSession, at: number) =>
   current.accumulatedMs + (current.runningSince === null ? 0 : Math.max(0, at - current.runningSince));
 
@@ -157,9 +160,9 @@ export const useSessionStore = create<SessionState>()(
         handleCompleted: ({ mode, endedAt, nextMode, continues, durationSec: eventDurationSec }) => {
           const { current, reflectionPromptEnabled } = get();
           const tracked = current && current.mode === mode ? current : null;
-          const durationSec = tracked
+          const durationSec = clampDuration(tracked
             ? Math.round(elapsedMs(tracked, endedAt) / 1000)
-            : (eventDurationSec ?? getDuration(mode));
+            : (eventDurationSec ?? getDuration(mode)));
           const record: SessionRecord = {
             id: crypto.randomUUID(),
             start: tracked ? tracked.startedAt : endedAt - durationSec * 1000,
@@ -181,7 +184,7 @@ export const useSessionStore = create<SessionState>()(
         handleStopped: ({ mode, at, outcome }) => {
           const { current } = get();
           if (!current) return;
-          const durationSec = Math.round(elapsedMs(current, at) / 1000);
+          const durationSec = clampDuration(Math.round(elapsedMs(current, at) / 1000));
           if (current.mode !== mode || durationSec < MIN_PARTIAL_SESSION_SEC) {
             set({ current: null });
             return;

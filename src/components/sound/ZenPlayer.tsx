@@ -2,7 +2,7 @@ import { useEffect, useRef } from 'react';
 import { useSettingsStore } from '../../store/useSettingsStore';
 import type { ZenTrack } from '../../store/useSettingsStore';
 import { useTimeStore } from '../../store/useTimeStore';
-import { ZEN_TRACK_SOURCES } from '../../services/sound.service';
+import { ZEN_TRACK_SOURCES, warmAudioCache } from '../../services/sound.service';
 import { isFocusMode } from '../../types';
 import { useFocusTicking } from '../../hooks/useFocusTicking';
 
@@ -18,6 +18,7 @@ export const ZenPlayer = () => {
   const mode = useTimeStore(state => state.mode);
   useFocusTicking();
   const playersRef = useRef<Map<ZenTrack, HTMLAudioElement>>(new Map());
+  const warmedRef = useRef<Set<ZenTrack>>(new Set());
 
   const shouldPlay = isAudioUnlocked && zenModeEnabled && (
     zenStrategy === 'always' || !isFocusMode(mode)
@@ -44,6 +45,10 @@ export const ZenPlayer = () => {
         audio.src = ZEN_TRACK_SOURCES[track];
         audio.loop = true;
         players.set(track, audio);
+      }
+      if (shouldPlay && !warmedRef.current.has(track)) {
+        warmedRef.current.add(track);
+        warmAudioCache(ZEN_TRACK_SOURCES[track]);
       }
       audio.volume = volume;
       if (shouldPlay) {

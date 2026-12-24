@@ -17,12 +17,15 @@ export class ErrorBoundary extends Component<Props, State> {
 
   handleFactoryReset = () => {
     if (confirm("This will wipe all data and reset the app. Are you sure?")) {
-      const keysToRemove = [
-        'pomo-settings-storage',
-        'pomo-time-storage',
-        'pomo-tasks-storage',
-      ];
+      // Every store (settings, time, tasks, sessions, tags, layout, ...), so
+      // a crash caused by any of them can't survive the reset. Corrupt-value
+      // copies and the pre-import backup are kept for recovery.
+      const keysToRemove: string[] = ['pomo-settings-storage', 'pomo-time-storage', 'pomo-tasks-storage'];
       try {
+        for (let i = 0; i < localStorage.length; i += 1) {
+          const key = localStorage.key(i);
+          if (key && /^pomo-[a-z0-9-]+-storage$/.test(key) && !keysToRemove.includes(key)) keysToRemove.push(key);
+        }
         keysToRemove.forEach((k) => localStorage.removeItem(k));
       } catch {
         // Best effort: ignore unsupported APIs / storage errors.

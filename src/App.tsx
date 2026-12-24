@@ -38,7 +38,7 @@ import { useSettingsStore } from './store/useSettingsStore';
 import { useTimeStore } from './store/useTimeStore';
 import { useLayoutStore } from './store/useLayoutStore';
 
-import { setStorageQuotaErrorHandler } from './utils/storageWrapper';
+import { isStorageFallback, setStorageQuotaErrorHandler, STORAGE_FALLBACK_MESSAGE } from './utils/storageWrapper';
 import { IS_DESKTOP } from './utils/platform';
 
 import type { TimerMode } from './types';
@@ -117,6 +117,10 @@ function App() {
     };
     window.addEventListener('storage-fallback', handleStorageFallback);
     window.addEventListener('storage-error', handleStorageError);
+    // The fallback event may already have fired while the stores were created.
+    if (isStorageFallback()) {
+      handleStorageFallback(new CustomEvent('storage-fallback', { detail: { message: STORAGE_FALLBACK_MESSAGE } }));
+    }
 
     return () => {
       if (timeoutId !== null) window.clearTimeout(timeoutId);
@@ -203,7 +207,7 @@ function App() {
   ) : null;
 
   return (
-    <div className="h-screen w-full flex flex-col items-center transition-colors duration-500 relative overflow-hidden bg-(--theme-bg)">
+    <div className="h-dvh w-full flex flex-col items-center transition-colors duration-500 relative overflow-hidden bg-(--theme-bg)">
 
       <VisualBell />
       <SnapGuides />
